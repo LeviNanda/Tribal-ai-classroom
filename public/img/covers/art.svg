@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 380" width="300" height="380" role="img" aria-label="Art Education cover">
+ <rect width="300" height="380" fill="#f3e2cf"/>
+ <path d="M0 0h300v12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M0 380h300v-12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M182 84l34 34-104 104-44 10 10-44z" fill="none" stroke="#7a3b1a" stroke-width="6" stroke-linejoin="round"/>
+ <path d="M164 102l34 34" stroke="#b8672e" stroke-width="6"/>
+ <path d="M68 232l10-44 44-10" fill="#b8672e" opacity=".7"/>
+ <circle cx="80" cy="288" r="9" fill="#b8672e"/>
+ <circle cx="120" cy="304" r="9" fill="#5b6b32"/>
+ <circle cx="160" cy="288" r="9" fill="#7a3b1a"/>
+ <circle cx="200" cy="304" r="9" fill="#e2a23b"/>
+ <path d="M64 330h172" stroke="#7a3b1a" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>
+ <path d="M228 92l16 26h-32z" fill="#5b6b32"/>
+</svg>

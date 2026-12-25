@@ -1,0 +1,17 @@
+{
+  "installCommand": "npm install && npm --prefix backend install && npm --prefix frontend install",
+  "buildCommand": "npm --prefix frontend run build",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/api", "destination": "/api" },
+    { "source": "/covers/(.*)", "destination": "/api" },
+    { "source": "/covers", "destination": "/api" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

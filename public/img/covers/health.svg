@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 380" width="300" height="380" role="img" aria-label="Health and Physical Education cover">
+ <rect width="300" height="380" fill="#f3e2cf"/>
+ <path d="M0 0h300v12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M0 380h300v-12H0z" fill="#7a3b1a" opacity=".12"/>
+ <circle cx="150" cy="104" r="20" fill="none" stroke="#7a3b1a" stroke-width="6"/>
+ <g fill="none" stroke="#7a3b1a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M150 124v66"/>
+  <path d="M150 144l-46 24M150 144l46 24"/>
+  <path d="M150 190l-30 56M150 190l30 56"/>
+ </g>
+ <path d="M96 262c18-14 36-14 54 0 18 14 36 14 54 0" fill="none" stroke="#b8672e" stroke-width="5" stroke-linecap="round"/>
+ <circle cx="72" cy="92" r="7" fill="#5b6b32"/>
+ <circle cx="228" cy="92" r="7" fill="#b8672e"/>
+ <path d="M64 312h172" stroke="#7a3b1a" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>
+ <path d="M150 56l12 20h-24z" fill="#e2a23b"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 380" width="300" height="380" role="img" aria-label="Civics cover">
+ <rect width="300" height="380" fill="#f3e2cf"/>
+ <path d="M0 0h300v12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M0 380h300v-12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M150 96v140" stroke="#7a3b1a" stroke-width="8" stroke-linecap="round"/>
+ <path d="M84 120h132" stroke="#7a3b1a" stroke-width="8" stroke-linecap="round"/>
+ <path d="M84 120l-24 56h48z" fill="none" stroke="#b8672e" stroke-width="5" stroke-linejoin="round"/>
+ <path d="M216 120l-24 56h48z" fill="none" stroke="#b8672e" stroke-width="5" stroke-linejoin="round"/>
+ <path d="M64 176c0 14 9 24 20 24s20-10 20-24" fill="#b8672e" opacity=".8"/>
+ <path d="M196 176c0 14 9 24 20 24s20-10 20-24" fill="#b8672e" opacity=".8"/>
+ <path d="M150 96l14-22h-28z" fill="#5b6b32"/>
+ <path d="M104 260h92" stroke="#7a3b1a" stroke-width="8" stroke-linecap="round"/>
+ <path d="M118 292h64" stroke="#7a3b1a" stroke-width="8" stroke-linecap="round"/>
+</svg>

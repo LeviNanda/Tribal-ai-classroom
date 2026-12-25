@@ -1,0 +1,216 @@
+{
+  "board": "Odisha (SME / SCERT / BSE)",
+  "edition_note": "Collected December 2026 for AY 2026-27. Odisha revised the Class 1-4 textbooks in 2026, so the primary lists are marked verify:true. Class 6-8 Mathematics follows the NCERT-adapted Ganita Prakash editions used by OSEPA in 2026-27. Only chapter numbers and titles are stored - no textbook content.",
+  "classes": {
+    "3": {
+      "Odia": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Mela (ଗଣିତ ମେଳା)",
+        "source": "https://bseodisha.guru/bse-odisha-class-3-math-solutions/",
+        "edition": "2026-27 (revised primary edition - verify)",
+        "verify": true,
+        "chapters": [
+          { "no": 1, "title": "What's in a Name", "title_or": "ନାମରେ କ'ଣ ଅଛି" },
+          { "no": 2, "title": "Toy Joy", "title_or": "ଖେଳନାର ମଜା" },
+          { "no": 3, "title": "Double Century", "title_or": "ଦ୍ବିଶତକ" },
+          { "no": 4, "title": "Vacation with My Nani Maa", "title_or": "ଛୁଟିରେ ଆଈମା'ଙ୍କ ସହ" },
+          { "no": 5, "title": "Fun with Shapes", "title_or": "ଆକୃତିର ମଜା" },
+          { "no": 6, "title": "House of Hundreds 1", "title_or": "ଶହେର ଘର-୧" },
+          { "no": 7, "title": "Raksha Bandhan" },
+          { "no": 8, "title": "Fair Share" },
+          { "no": 9, "title": "House of Hundreds 2" },
+          { "no": 10, "title": "Fun at Class Party", "title_or": "ଶ୍ରେଣୀରେ ମଜା" },
+          { "no": 11, "title": "Filling and Lifting", "title_or": "ଭରିବା ଓ ଉଠାଇବା" },
+          { "no": 12, "title": "Give and Take", "title_or": "ଦେବା ଓ ନେବା" },
+          { "no": 13, "title": "Time Goes On", "title_or": "ସମୟ ଗଡ଼ିଚାଲେ" },
+          { "no": 14, "title": "The Surajkund Fair", "title_or": "ଯୋରନ୍ଦା ମେଳା" }
+        ]
+      },
+      "Environmental Studies": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Art Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    },
+    "4": {
+      "Odia": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Mela (ଗଣିତ ମେଳା)",
+        "source": "https://bseodisha.guru/bse-odisha-class-4-math-solutions/",
+        "edition": "2026-27 (revised primary edition - verify)",
+        "verify": true,
+        "chapters": [
+          { "no": 1, "title": "Shapes Around Us", "title_or": "ଆମ ଚାରିପାଖର ଆକୃତି" },
+          { "no": 2, "title": "Hide and Seek", "title_or": "ଲୁଚକାଳି ଖେଳ" },
+          { "no": 3, "title": "Pattern Around Us", "title_or": "ଆମ ଚାରିପାଖର ସଂରଚନା" },
+          { "no": 4, "title": "Thousands Around Us", "title_or": "ହଜାରର ପରିଚୟ" },
+          { "no": 5, "title": "Sharing and Measuring", "title_or": "ବାଣ୍ଟିବା ଓ ମାପିବା" },
+          { "no": 6, "title": "Measuring Length", "title_or": "ଦୈର୍ଘ୍ୟ ମାପିବା" },
+          { "no": 7, "title": "The Cleanest Village", "title_or": "ସବୁଠାରୁ ସ୍ଵଚ୍ଛ ଗ୍ରାମ" },
+          { "no": 8, "title": "Weigh it, Pour it", "title_or": "ମାପିବା ଓ ଭରିବା" },
+          { "no": 9, "title": "Equal Groups" },
+          { "no": 10, "title": "Elephants, Tigers and Leopards" },
+          { "no": 11, "title": "Fun with Symmetry", "title_or": "ପ୍ରତିସମତାର ମଜା" },
+          { "no": 12, "title": "Ticking Clocks and Turning Calendar", "title_or": "ଘଣ୍ଟା ଚାଲେ ଟିକ୍ ଟିକ୍" },
+          { "no": 13, "title": "The Transport Museum", "title_or": "ପରିବହନ ସଂଗ୍ରହାଳୟ" },
+          { "no": 14, "title": "Data Handling", "title_or": "ତଥ୍ୟ ପରିଚାଳନା" }
+        ]
+      },
+      "Environmental Studies": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Art Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    },
+    "5": {
+      "Odia": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Mela (ଗଣିତ ମେଳା)",
+        "source": "https://bseodisha.guru/bse-odisha-class-5-math-solutions/",
+        "edition": "2026-27 (revised primary edition - verify)",
+        "verify": true,
+        "chapters": [
+          { "no": 1, "title": "We the Travellers 1" },
+          { "no": 2, "title": "Fractions" },
+          { "no": 3, "title": "Angles as Turns" },
+          { "no": 4, "title": "We the Travellers 2" },
+          { "no": 5, "title": "Far and Near" },
+          { "no": 6, "title": "The Dairy Farm" },
+          { "no": 7, "title": "Shapes and Patterns" },
+          { "no": 8, "title": "Weight and Capacity" },
+          { "no": 9, "title": "Coconut Farm", "title_or": "ନଡ଼ିଆ ବଗିଚା" },
+          { "no": 10, "title": "Symmetrical Designs", "title_or": "ପ୍ରତିସମ ଚିତ୍ର" },
+          { "no": 11, "title": "Grandmother's Quilt", "title_or": "ଜେଜେମାଙ୍କ କମ୍ବଳ" },
+          { "no": 12, "title": "Racing Seconds", "title_or": "ସମୟର ମାପ" },
+          { "no": 13, "title": "Animal Jumps", "title_or": "ପ୍ରାଣୀ ଡ଼ିଆଁ" },
+          { "no": 14, "title": "Maps and Locations", "title_or": "ମାନଚିତ୍ର ଓ ଅବସ୍ଥାନ" },
+          { "no": 15, "title": "Data Through Pictures", "title_or": "ଚିତ୍ର ମାଧ୍ୟମରେ ତଥ୍ୟ" }
+        ]
+      },
+      "Environmental Studies": {
+        "textbook": "Ama Bichitra Biswa (ଆମ ବିଚିତ୍ର ବିଶ୍ୱ)",
+        "source": "https://odishaboardsolutions.com/odia-medium-class-5-evs-question-answer/",
+        "edition": "2026-27 (verify English translations)",
+        "verify": true,
+        "chapters": [
+          { "no": 1, "title": "Water is Life", "title_or": "ଜଳ ହିଁ ଜୀବନ" },
+          { "no": 2, "title": "Story of a River", "title_or": "ଏକ ନଦୀର କାହାଣୀ" },
+          { "no": 3, "title": "Mystery of Food", "title_or": "ଖାଦ୍ୟର ରହସ୍ୟ" },
+          { "no": 4, "title": "Our School - A Joyful Place", "title_or": "ଆମ ବିଦ୍ୟାଳୟ - ଏକ ଆନନ୍ଦମୟ ସ୍ଥାନ" },
+          { "no": 5, "title": "Our Progressive Country", "title_or": "ଆମ ପ୍ରଗତିଶୀଳ ଦେଶ" },
+          { "no": 6, "title": "Some Unique Places", "title_or": "କେତେକ ଅନନ୍ୟ ସ୍ଥାନ" },
+          { "no": 7, "title": "Energy and Work", "title_or": "ଶକ୍ତି ଓ କାର୍ଯ୍ୟ" },
+          { "no": 8, "title": "Making Clothes", "title_or": "ପୋଷାକ ପ୍ରସ୍ତୁତି" },
+          { "no": 9, "title": "Nature's Flow", "title_or": "ପ୍ରକୃତିର ଧାରା" },
+          { "no": 10, "title": "Earth - Our Home", "title_or": "ପୃଥିବୀ - ଆମ ବାସସ୍ଥାନ" }
+        ]
+      },
+      "Art Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    },
+    "6": {
+      "Odia": { "textbook": "Sahitya Sudha (ସାହିତ୍ୟ ସୁଧା)", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "Jasmine", "source": "", "verify": true, "chapters": [] },
+      "Hindi": { "textbook": "Hindi Kalika", "source": "", "verify": true, "chapters": [] },
+      "Sanskrit": { "textbook": "Sanskrit Kalika", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Prakash (ଗଣିତ ପ୍ରକାଶ)",
+        "source": "https://odishaboardsolutions.com/odia-medium-class-6-ganita-prakash-solutions/",
+        "edition": "2026-27",
+        "verify": false,
+        "chapters": [
+          { "no": 1, "title": "Patterns in Mathematics", "title_or": "ଗଣିତରେ ସଂରଚନା", "topics_source": "https://www.ncerttextbooks.com/ncert-books/class-6/ganita-prakash/patterns-in-mathematics/", "topics": ["What is Mathematics?", "Patterns in Numbers", "Visualising Number Sequences", "Relations among Number Sequences", "Patterns in Shapes", "Relation to Number Sequences"] },
+          { "no": 2, "title": "Lines and Angles", "title_or": "ରେଖା ଓ କୋଣ" },
+          { "no": 3, "title": "Number Play", "title_or": "ସଂଖ୍ୟା ଖେଳ" },
+          { "no": 4, "title": "Data Handling and Presentation", "title_or": "ତଥ୍ୟ ଉପସ୍ଥାପନା ଓ ପରିଚାଳନା" },
+          { "no": 5, "title": "Prime Time", "title_or": "ମୌଳିକ ସଂଖ୍ୟା" },
+          { "no": 6, "title": "Perimeter and Area", "title_or": "ପରିସୀମା ଓ କ୍ଷେତ୍ରଫଳ" },
+          { "no": 7, "title": "Fractions", "title_or": "ଭଗ୍ନାଂଶ" },
+          { "no": 8, "title": "Playing with Constructions", "title_or": "ଜ୍ୟାମିତିକ ଅଙ୍କନ" },
+          { "no": 9, "title": "Symmetry", "title_or": "ପ୍ରତିସମତା" },
+          { "no": 10, "title": "The Other Side of Zero", "title_or": "ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା" }
+        ]
+      },
+      "Science": { "textbook": "Jigyansa (ଜିଜ୍ଞାସା)", "source": "", "verify": true, "chapters": [] },
+      "Social Science": { "textbook": "Samajika Bigyana (ସାମାଜିକ ବିଜ୍ଞାନ)", "source": "", "verify": true, "chapters": [] },
+      "Art Education": { "textbook": "Kalakunja (କଳାକୁଞ୍ଜ)", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "Khela Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Work Education": { "textbook": "Kaushala Bodha", "source": "", "verify": true, "chapters": [] },
+      "Computer Education": { "textbook": "Computer Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    },
+    "7": {
+      "Odia": { "textbook": "Sahitya Suman (ସାହିତ୍ୟ ସୁମନ)", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "Jasmine", "source": "", "verify": true, "chapters": [] },
+      "Hindi": { "textbook": "Hindi Kalika", "source": "", "verify": true, "chapters": [] },
+      "Sanskrit": { "textbook": "Sanskrit Kalika", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Prakash (ଗଣିତ ପ୍ରକାଶ), Part I & II",
+        "source": "https://odishaboardsolutions.com/revision-notes/odia-medium-class-7-maths-notes/",
+        "edition": "2026-27 (NCERT reprint 2026-27 adapted by OSEPA)",
+        "verify": false,
+        "chapters": [
+          { "no": 1, "title": "Large Numbers Around Us", "title_or": "ଆମ ଚାରିପାଖର ବୃହତ୍ ସଂଖ୍ୟା", "part": "I" },
+          { "no": 2, "title": "Arithmetic Expressions", "title_or": "ଗାଣିତିକ ପରିପ୍ରକାଶ", "part": "I" },
+          { "no": 3, "title": "A Peek Beyond the Point", "title_or": "ଦଶମିକ ସଂଖ୍ୟାର ପରିଚୟ", "part": "I" },
+          { "no": 4, "title": "Expressions using Letter-Numbers", "title_or": "ବୀଜଗାଣିତିକ ପରିପ୍ରକାଶ", "part": "I" },
+          { "no": 5, "title": "Parallel and Intersecting Lines", "title_or": "ସମାନ୍ତରାଳ ଓ ଛେଦକ ରେଖା", "part": "I" },
+          { "no": 6, "title": "Number Play", "title_or": "ସଂଖ୍ୟା ସହିତ ଖେଳ", "part": "I" },
+          { "no": 7, "title": "A Tale of Three Intersecting Lines", "title_or": "ତ୍ରିଭୁଜର ଧର୍ମ", "part": "I" },
+          { "no": 8, "title": "Working with Fractions", "title_or": "ଭଗ୍ନ ସଂଖ୍ୟାର ପ୍ରୟୋଗ", "part": "I" },
+          { "no": 9, "title": "Geometric Twins", "title_or": "ଜ୍ୟାମିତିକ ସର୍ବସମତା", "part": "II" },
+          { "no": 10, "title": "Operations with Integers", "title_or": "ପୂର୍ଣ୍ଣ ସଂଖ୍ୟାର ପ୍ରକ୍ରିୟା", "part": "II" },
+          { "no": 11, "title": "Finding Common Ground", "title_or": "ସାଧାରଣ ଗୁଣିତକ ଓ ଗୁଣନୀୟକ", "part": "II" },
+          { "no": 12, "title": "Another Peek Beyond the Point", "title_or": "ଦଶମିକ ସଂଖ୍ୟାର ଅଧିକ ପ୍ରୟୋଗ", "part": "II" },
+          { "no": 13, "title": "Connecting the Dots", "title_or": "ତଥ୍ୟ ସଂଗ୍ରହ ଓ ପରିଚାଳନା", "part": "II" },
+          { "no": 14, "title": "Constructions and Tilings", "title_or": "ଜ୍ୟାମିତିକ ଅଙ୍କନ", "part": "II" },
+          { "no": 15, "title": "Finding the Unknown", "title_or": "ସରଳ ସମୀକରଣ", "part": "II" }
+        ]
+      },
+      "Science": { "textbook": "Jigyansa (ଜିଜ୍ଞାସା)", "source": "", "verify": true, "chapters": [] },
+      "Social Science": { "textbook": "Samajika Bigyana Adhyayana (ସାମାଜିକ ବିଜ୍ଞାନ ଅଧ୍ୟୟନ)", "source": "", "verify": true, "chapters": [] },
+      "Art Education": { "textbook": "Kalakruti (କଳାକୃତି)", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "Khela Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Work Education": { "textbook": "Kaushala Bodha", "source": "", "verify": true, "chapters": [] },
+      "Computer Education": { "textbook": "Computer Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    },
+    "8": {
+      "Odia": { "textbook": "Sahitya Surabhi (ସାହିତ୍ୟ ସୁରଭି)", "source": "", "verify": true, "chapters": [] },
+      "English": { "textbook": "Jasmine", "source": "", "verify": true, "chapters": [] },
+      "Hindi": { "textbook": "Hindi Kalika", "source": "", "verify": true, "chapters": [] },
+      "Sanskrit": { "textbook": "Sanskrit Kalika", "source": "", "verify": true, "chapters": [] },
+      "Mathematics": {
+        "textbook": "Ganita Prakash (ଗଣିତ ପ୍ରକାଶ), Part I & II",
+        "source": "https://odishaboardsolutions.com/class-8/maths/solutions/",
+        "edition": "2026-27 (NCERT reprint 2026-27 adapted by OSEPA)",
+        "verify": false,
+        "chapters": [
+          { "no": 1, "title": "A Square and A Cube", "title_or": "ବର୍ଗ ଓ ଘନ", "part": "I" },
+          { "no": 2, "title": "Power Play", "title_or": "ଘାତର ଖେଳ", "part": "I" },
+          { "no": 3, "title": "A Story of Numbers", "title_or": "ସଂଖ୍ୟାର କାହାଣୀ", "part": "I" },
+          { "no": 4, "title": "Quadrilaterals", "title_or": "ଚତୁର୍ଭୁଜ", "part": "I" },
+          { "no": 5, "title": "Number Play", "title_or": "ସଂଖ୍ୟା ଖେଳ", "part": "I" },
+          { "no": 6, "title": "We Distribute, Yet Things Multiply", "title_or": "ବାଣ୍ଟିଲେ ବଢ଼େ", "part": "I" },
+          { "no": 7, "title": "Proportional Reasoning-1", "title_or": "ସମାନୁପାତିକ ଯୁକ୍ତି-୧", "part": "I" },
+          { "no": 8, "title": "Fractions in Disguise", "part": "II" },
+          { "no": 9, "title": "The Baudhayana-Pythagoras Theorem", "part": "II" },
+          { "no": 10, "title": "Proportional Reasoning-2", "part": "II" },
+          { "no": 11, "title": "Exploring Some Geometric Themes", "part": "II" },
+          { "no": 12, "title": "Tales by Dots and Lines", "part": "II" },
+          { "no": 13, "title": "Algebra Play", "part": "II" },
+          { "no": 14, "title": "Area", "part": "II" }
+        ]
+      },
+      "Science": { "textbook": "Jigyansa (ଜିଜ୍ଞାସା)", "source": "", "verify": true, "chapters": [] },
+      "Social Science": { "textbook": "Samajika Bigyana (ସାମାଜିକ ବିଜ୍ଞାନ)", "source": "", "verify": true, "chapters": [] },
+      "Art Education": { "textbook": "Kruti (କୃତି)", "source": "", "verify": true, "chapters": [] },
+      "Health and Physical Education": { "textbook": "Khela Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Work Education": { "textbook": "Kaushala Bodha", "source": "", "verify": true, "chapters": [] },
+      "Computer Education": { "textbook": "Computer Sikshya", "source": "", "verify": true, "chapters": [] },
+      "Santali": { "textbook": "", "source": "", "verify": true, "chapters": [] }
+    }
+  }
+}

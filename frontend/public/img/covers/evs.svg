@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 380" width="300" height="380" role="img" aria-label="Environmental Studies cover">
+ <rect width="300" height="380" fill="#f3e2cf"/>
+ <path d="M0 0h300v12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M0 380h300v-12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M88 268v-96" stroke="#7a3b1a" stroke-width="8" stroke-linecap="round"/>
+ <path d="M88 180c-32-6-46-30-44-58 30 0 48 22 44 58z" fill="#5b6b32"/>
+ <path d="M88 200c32-8 44-32 40-62-30 2-46 26-40 62z" fill="#7a8c46"/>
+ <path d="M196 268v-52h64v52" fill="none" stroke="#7a3b1a" stroke-width="6" stroke-linejoin="round"/>
+ <path d="M184 220l44-42 44 42" fill="none" stroke="#b8672e" stroke-width="6" stroke-linejoin="round"/>
+ <rect x="216" y="236" width="18" height="32" fill="#b8672e"/>
+ <path d="M52 292h196" stroke="#7a3b1a" stroke-width="5" stroke-linecap="round"/>
+ <circle cx="150" cy="82" r="22" fill="#e2a23b"/>
+ <g stroke="#e2a23b" stroke-width="5" stroke-linecap="round">
+  <path d="M150 48V34M150 130v-14M116 82H102M198 82h-14M126 58l-10-10M184 106l-10-10M174 58l10-10M136 106l10-10"/>
+ </g>
+</svg>

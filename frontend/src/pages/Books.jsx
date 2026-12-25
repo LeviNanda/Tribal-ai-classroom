@@ -1,0 +1,356 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Shell from '../components/Shell.jsx';
+import SubjectCard from '../components/SubjectCard.jsx';
+import { ArtEmpty, ArtLoader, PageHead } from '../art.jsx';
+import { api, getToken } from '../api.js';
+import { useConfirm, useToast } from '../ui.jsx';
+
+const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const fmtDate = s => {
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? String(s || '').slice(0, 10) : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const freshWizard = () => ({
+  step: 1, classId: '', subjectId: '', file: null, name: '', size: '',
+  title: '', author: '', edition: '', year: '', pageCount: ''
+});
+
+export default function Books() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const navigate = useNavigate();
+  const [classes, setClasses] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [books, setBooks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [subjectCards, setSubjectCards] = useState(null);
+  const [w, setW] = useState(freshWizard);
+  const [preview, setPreview] = useState(null);
+  const [upload, setUpload] = useState(null);
+  const [pdfView, setPdfView] = useState(null);
+  const replaceRef = useRef(null);
+  const replaceId = useRef(null);
+  const fileRef = useRef(null);
+
+  const load = async () => {
+    const [c, g, b] = await Promise.all([api('/classes'), api('/class-subjects'), api('/books')]);
+    setClasses(c); setGroups(g); setBooks(b);
+  };
+
+  useEffect(() => {
+    load().catch(x => toast(x.message)).finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+    if (pdfView) URL.revokeObjectURL(pdfView.url);
+  }, [preview, pdfView]);
+
+  const pickClass = async (id) => {
+    setW(x => ({ ...x, classId: id, subjectId: '', step: 2 }));
+    setSubjectCards(null);
+    try { setSubjectCards(await api('/classes/' + id + '/subjects')); } catch (x) { toast(x.message); }
+  };
+
+  const fileError = file => {
+    if (!file) return 'Choose a PDF file.';
+    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return 'Only PDF files are allowed.';
+    if (!file.size) return 'That file is empty.';
+    return null;
+  };
+
+  const pickFile = async (file) => {
+    const err = fileError(file);
+    if (err) return toast(err);
+    const ok = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(new TextDecoder().decode(new Uint8Array(r.result).slice(0, 5)).startsWith('%PDF'));
+      r.onerror = () => res(false);
+      r.readAsArrayBuffer(file.slice(0, 5));
+    });
+    if (!ok) return toast('That file is not a valid PDF.');
+    setW(x => ({ ...x, file, name: file.name, size: file.size }));
+  };
+
+  const openPreview = () => {
+    if (!w.file || !w.title.trim()) return;
+    setUpload(null);
+    setPreview({ url: URL.createObjectURL(w.file) });
+  };
+  const closePreview = () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+    setPreview(null);
+    setUpload(null);
+  };
+
+  const submit = () => {
+    if (upload && upload.busy) return;
+    const fd = new FormData();
+    fd.append('classId', w.classId);
+    fd.append('subjectId', w.subjectId);
+    fd.append('title', w.title.trim());
+    fd.append('author', w.author || '');
+    fd.append('edition', w.edition || '');
+    fd.append('year', w.year || '');
+    fd.append('pageCount', w.pageCount || '');
+    fd.append('file', w.file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/books');
+    xhr.setRequestHeader('Authorization', 'Bearer ' + getToken());
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) setUpload(u => ({ ...u, progress: Math.round(e.loaded / e.total * 100) }));
+    };
+    xhr.onload = () => {
+      let d = {};
+      try { d = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        setUpload({ busy: false, progress: 100, ok: true, msg: 'Book uploaded successfully.' });
+        load().catch(() => {});
+      } else {
+        setUpload({ busy: false, progress: 0, ok: false, msg: d.error || 'Upload failed. Please retry.' });
+      }
+    };
+    xhr.onerror = () => setUpload({ busy: false, progress: 0, ok: false, msg: 'Upload failed. Check your connection and retry.' });
+    setUpload({ busy: true, progress: 0, ok: null, msg: 'Uploading your book…' });
+    xhr.send(fd);
+  };
+
+  const finishUpload = () => {
+    closePreview();
+    setW(freshWizard());
+    toast('Book uploaded');
+  };
+
+  const viewBook = async (id) => {
+    try {
+      const r = await fetch('/api/books/' + id + '/file', { headers: { Authorization: 'Bearer ' + getToken() } });
+      if (!r.ok) throw new Error('Could not open the book.');
+      setPdfView({ url: URL.createObjectURL(await r.blob()) });
+    } catch (x) { toast(x.message); }
+  };
+
+  const replaceBook = async (file) => {
+    if (!file || !replaceId.current) return;
+    const err = fileError(file);
+    if (err) return toast(err);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await fetch('/api/books/' + replaceId.current, { method: 'PUT', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not replace the book.');
+      toast('Book replaced');
+      await load();
+    } catch (x) { toast(x.message); }
+  };
+
+  const deleteBook = async (id) => {
+    if (!await confirm({ title: 'Delete this book?', text: 'The PDF and its record will be permanently removed.', confirmLabel: 'Delete book' })) return;
+    try { await api('/books/' + id, { method: 'DELETE' }); toast('Book deleted'); await load(); }
+    catch (x) { toast(x.message); }
+  };
+
+  /* Group books: class -> subject -> books */
+  const grouped = new Map();
+  for (const b of books) {
+    if (!grouped.has(b.class_id)) grouped.set(b.class_id, { name: b.class_name, subjects: new Map() });
+    const subj = grouped.get(b.class_id).subjects;
+    if (!subj.has(b.subject_id)) subj.set(b.subject_id, { name: b.subject_name, books: [] });
+    subj.get(b.subject_id).books.push(b);
+  }
+
+  const cls = classes.find(c => String(c.id) === String(w.classId));
+  const subjectName = groups.find(g => String(g.id) === String(w.classId))?.subjects
+    .find(s => String(s.subjectId) === String(w.subjectId))?.name || '—';
+
+  const progress = (
+    <div className="mm-progress-steps">
+      {['Choose class', 'Choose subject', 'Upload book'].map((label, i) => {
+        const n = i + 1;
+        return (
+          <div key={label} className={'mm-progress-step' + (n === w.step ? ' on' : n < w.step ? ' done' : '')}
+            role={n < w.step ? 'button' : undefined} tabIndex={n < w.step ? 0 : undefined}
+            onClick={() => n < w.step && setW(x => ({ ...x, step: n }))}>
+            {n < w.step ? '✓ ' : ''}{label}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  let screen = null;
+  if (w.step === 1) {
+    const choices = classes;
+    screen = (
+      <>
+        <div className="mm-step-grid">
+          {choices.map(c => (
+            <button type="button" key={c.id} className={'mm-choice' + (String(w.classId) === String(c.id) ? ' on' : '')} onClick={() => pickClass(c.id)}>
+              <b>{c.name}</b><small>{c.subject_count || 0} subjects</small>
+            </button>
+          ))}
+        </div>
+        {!choices.length && (
+          <div className="mm-empty-state">
+            <ArtEmpty text="No classes or subjects yet. Add them first." />
+            <button type="button" className="btn" onClick={() => navigate('/master')}>Open Classes &amp; Subjects</button>
+          </div>
+        )}
+      </>
+    );
+  } else if (w.step === 2) {
+    screen = subjectCards === null ? <ArtLoader text="Loading subjects…" /> : subjectCards.length ? (
+      <div className="subject-cards" role="radiogroup" aria-label="Subjects in this class">
+        {subjectCards.map(s => (
+          <SubjectCard key={s.subjectId} s={s} selected={String(w.subjectId) === String(s.subjectId)}
+            meta={s.chapterCount + ' chapter' + (s.chapterCount === 1 ? '' : 's')}
+            onClick={() => setW(x => ({ ...x, subjectId: s.subjectId, step: 3 }))} />
+        ))}
+      </div>
+    ) : <div className="mm-empty-state"><ArtEmpty text="No subjects assigned to this class yet." /></div>;
+  } else {
+    screen = (
+      <>
+        <div className="mm-form-grid">
+          <div><label htmlFor="mm-book-title">Book title *</label><input id="mm-book-title" value={w.title} maxLength={120} placeholder="e.g. Science for Class 5" onChange={e => setW(x => ({ ...x, title: e.target.value }))} /></div>
+          <div><label htmlFor="mm-book-author">Author (optional)</label><input id="mm-book-author" value={w.author} maxLength={120} onChange={e => setW(x => ({ ...x, author: e.target.value }))} /></div>
+          <div><label htmlFor="mm-book-edition">Edition (optional)</label><input id="mm-book-edition" value={w.edition} maxLength={60} onChange={e => setW(x => ({ ...x, edition: e.target.value }))} /></div>
+          <div><label htmlFor="mm-book-year">Year (optional)</label><input id="mm-book-year" value={w.year} maxLength={10} onChange={e => setW(x => ({ ...x, year: e.target.value }))} /></div>
+          <div><label htmlFor="mm-book-pages">Pages (optional)</label><input id="mm-book-pages" type="number" min="1" value={w.pageCount} onChange={e => setW(x => ({ ...x, pageCount: e.target.value }))} /></div>
+        </div>
+        <div className="mm-drop" tabIndex={0} role="button" aria-label="Choose or drop a PDF file"
+          onClick={() => fileRef.current?.click()}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
+          onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add('drag'); }}
+          onDragLeave={e => { e.preventDefault(); e.currentTarget.classList.remove('drag'); }}
+          onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove('drag'); if (e.dataTransfer.files[0]) pickFile(e.dataTransfer.files[0]); }}>
+          <b>{w.file ? 'Selected: ' + w.name : 'Drop a PDF here or click to choose'}</b>
+          <span>{w.file ? fmtBytes(w.size) + ' · ready to review' : 'PDF only'}</span>
+        </div>
+        <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={e => e.target.files[0] && pickFile(e.target.files[0])} />
+      </>
+    );
+  }
+
+  return (
+    <Shell active="books">
+      <div className="mm-wrap">
+        <PageHead title="Book Repository" sub="Upload, review and manage books for your classes." />
+        {loading ? <ArtLoader text="Preparing your list…" /> : (
+          <>
+            <div className="mm-book-layout">
+              <section className="card mm-wizard-card">
+                <div className="band band--thin mm-card-band" aria-hidden="true" />
+                <h3>Upload a book</h3>
+                <p className="sub">Add a PDF and review it before submitting.</p>
+                {progress}
+                {screen}
+                <div className="mm-wizard-actions">
+                  {w.step > 1 ? <button type="button" className="btn ghost" onClick={() => setW(x => ({ ...x, step: Math.max(1, x.step - 1) }))}>Back</button> : null}
+                  {w.step === 1 && w.classId ? <button type="button" className="btn" onClick={() => setW(x => ({ ...x, step: 2 }))}>Continue</button> : null}
+                  {w.step === 2 && w.subjectId ? <button type="button" className="btn" onClick={() => setW(x => ({ ...x, step: 3 }))}>Continue</button> : null}
+                  {w.step === 3 ? <button type="button" className="btn" disabled={!w.title.trim() || !w.file} onClick={openPreview}>Preview</button> : null}
+                </div>
+              </section>
+
+              <section className="card mm-booklist-card">
+                <div className="band band--thin mm-card-band" aria-hidden="true" />
+                <h3>Uploaded books</h3>
+                <p className="sub">Books saved for your school.</p>
+                <div>
+                  {!grouped.size ? <div className="mm-empty-state"><ArtEmpty text="No books uploaded yet." /></div> : [...grouped.entries()].map(([cid, grp]) => (
+                    <div className="mm-block" key={cid}>
+                      <div className="mm-block-head"><div><b>{grp.name}</b><span className="mm-count">{[...grp.subjects.values()].reduce((n, s) => n + s.books.length, 0)} books</span></div></div>
+                      <div className="band band--divider mm-block-band" aria-hidden="true" />
+                      <div className="link-grid" style={{ padding: 14 }}>
+                        {[...grp.subjects.values()].flatMap(s => s.books.map(b => (
+                          <article className="class-card book-card" key={b.id}>
+                            <div className="band band--thin" aria-hidden="true" />
+                            <div className="class-card-head">
+                              <h3>{b.title}</h3>
+                              <p className="sub">{grp.name} · {s.name}</p>
+                            </div>
+                            <dl className="class-details">
+                              <div className="class-detail"><dt>Uploaded on</dt><dd>{fmtDate(b.created_at)}</dd></div>
+                              <div className="class-detail"><dt>File size</dt><dd>{fmtBytes(b.file_size)}</dd></div>
+                            </dl>
+                            <div className="class-card-foot">
+                              <button type="button" className="btn" onClick={() => viewBook(b.id)}>View PDF</button>
+                              <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
+                              <button type="button" className="btn ghost danger" onClick={() => deleteBook(b.id)}>Delete</button>
+                            </div>
+                          </article>
+                        )))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+            <input ref={replaceRef} type="file" accept="application/pdf,.pdf" hidden
+              onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) replaceBook(f); }} />
+          </>
+        )}
+      </div>
+
+      {/* Review + upload modal */}
+      {preview && (
+        <div className="modal-wrap" onClick={e => e.target === e.currentTarget && !upload?.busy && closePreview()}>
+          <div className="modal mm-preview" role="dialog" aria-modal="true" aria-labelledby="mm-preview-title">
+            <div className="band band--thin modal-band" aria-hidden="true" />
+            <div className="mm-preview-head">
+              <h3 id="mm-preview-title">Review book details</h3>
+              <button type="button" className="mm-x" aria-label="Close preview" disabled={upload?.busy} onClick={closePreview}>×</button>
+            </div>
+            <div className="mm-preview-body">
+              <dl className="mm-preview-summary">
+                <div className="mm-summary-card"><dt>Class</dt><dd>{cls?.name || '—'}</dd></div>
+                <div className="mm-summary-card"><dt>Subject</dt><dd>{subjectName}</dd></div>
+                <div className="mm-summary-card"><dt>Book title</dt><dd>{w.title}</dd></div>
+                <div className="mm-summary-card"><dt>File name</dt><dd>{w.name}</dd></div>
+                <div className="mm-summary-card"><dt>File size</dt><dd>{fmtBytes(w.size)}</dd></div>
+                <div className="mm-summary-card"><dt>Pages</dt><dd>{w.pageCount || '—'}</dd></div>
+              </dl>
+              <iframe className="mm-pdf" src={preview.url} title="PDF preview" />
+              {upload ? (
+                <>
+                  <div className="mm-progress"><i style={{ width: (upload.progress || 0) + '%' }} /></div>
+                  <p className={'mm-upload-msg' + (upload.ok === true ? ' ok' : upload.ok === false ? ' bad' : '')} role="status">{upload.msg}</p>
+                </>
+              ) : null}
+              <div className="mm-preview-actions">
+                {upload?.ok ? (
+                  <button type="button" className="btn" autoFocus onClick={finishUpload}>Done</button>
+                ) : (
+                  <>
+                    <button type="button" className="btn ghost" disabled={upload?.busy} onClick={() => { closePreview(); setW(x => ({ ...x, step: 3 })); }}>No, edit</button>
+                    <button type="button" className="btn" disabled={upload?.busy} onClick={submit}>{upload?.ok === false ? 'Retry' : 'Yes, submit'}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PDF viewer modal */}
+      {pdfView && (
+        <div className="modal-wrap" onClick={e => e.target === e.currentTarget && setPdfView(null)}>
+          <div className="modal mm-preview" role="dialog" aria-modal="true" aria-labelledby="mm-view-title">
+            <div className="band band--thin modal-band" aria-hidden="true" />
+            <div className="mm-preview-head">
+              <h3 id="mm-view-title">Book preview</h3>
+              <button type="button" className="mm-x" aria-label="Close" onClick={() => setPdfView(null)}>×</button>
+            </div>
+            <div className="mm-preview-body">
+              <iframe className="mm-pdf" src={pdfView.url} title="Book PDF" />
+            </div>
+          </div>
+        </div>
+      )}
+    </Shell>
+  );
+}

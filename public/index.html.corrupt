@@ -1,0 +1,141 @@
+/* ---------- Master management section ---------- */
+.mm-wrap{width:100%;max-width:none;margin:0}
+.mm-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;border-bottom:2px solid var(--line);padding-bottom:6px}
+.mm-tab{border:0;background:transparent;color:var(--mute);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-radius:6px 6px 0 0;cursor:pointer}
+.mm-tab:hover{background:#fff8ef;color:var(--bark)}
+.mm-tab[aria-selected="true"]{background:var(--clay);color:#fff}
+.mm-panels,.mm-book-layout{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:12px;align-items:start}
+
+/* ==== COMPACT STICKY HEADER BLOCK ==== */
+/* The sticky header is ONE block, position:fixed between top band and footer.
+   No ancestor between it and the scroller may have overflow/contain/transform. */
+.mm-form-card{position:sticky;top:calc(var(--band-top) + 16px);align-self:start;z-index:3;
+  background:#fffdf9;border:1px solid var(--line);border-bottom:1px solid var(--line);
+  max-height:calc(100dvh - var(--band-top) - var(--footer-h) - var(--band-bottom) - 24px);
+  overflow:clip;/* only the rows wrapper may clip, never an ancestor */
+  box-shadow:0 2px 8px rgba(122,59,26,.12);}
+.mm-form-card .band--thin{display:none}
+.mm-form-card .mm-table-head{position:relative;margin:-8px -8px 0 -8px;padding:6px 8px;background:#fffdf9;border-bottom:1px solid var(--line)}
+.mm-form-card .mm-table-head .mm-search{flex:1;padding:6px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;min-height:30px}
+.mm-form-card .mm-tools{display:flex;gap:4px;margin-left:8px;align-items:center;flex-wrap:nowrap}
+.mm-form-card .mm-tools .mm-toggle{padding:4px 8px;font-size:11px;border:1px solid var(--line);background:#fffdf9;color:var(--bark);border-radius:4px;cursor:pointer}
+.mm-form-card .mm-tools .mm-toggle[aria-expanded="true"]{background:#fff8ef}
+.mm-form-card .mm-tools button{height:28px;padding:0 8px;font-size:11px;font-weight:600;color:var(--bark);border:1px solid var(--line);border-radius:4px;background:#fffdf9;cursor:pointer}
+.mm-form-card .mm-tools button:hover{background:#f0e7d0}
+.mm-form-card .mm-summary{margin-left:auto;font-size:11px;color:var(--mute);white-space:nowrap}
+/* Row B: column headings – 32px high, sticky under the block (already position:sticky on thead) */
+.mm-table thead tr{position:sticky;top:calc(var(--band-top) + 52px);z-index:4;background:#fffdf9;border-bottom:1px solid var(--line)}
+.mm-table thead th{white-space:nowrap;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);padding:6px 8px;background:#fffdf9;border-bottom:1px solid var(--line);height:32px;vertical-align:middle}
+/* Force the same column widths in thead and tbody */
+.mm-table{table-layout:fixed;width:100%}
+.mm-table col{width:64px;flex:0 0 64px}
+.mm-table thead col{width:64px}
+.mm-table thead th:first-child{width:64px}
+.mm-table tbody td:first-child{width:64px}
+/* Subject row cells – same column widths, nowrap */
+.mm-table tbody td{white-space:nowrap;font-size:13px;padding:8px 6px;vertical-align:middle}
+.mm-table tbody td[data-label="Sl No."]{font-size:12px;color:var(--mute);width:64px}
+/* Action buttons – compact, 28px high, ONE line per row */
+.mm-cell-actions{display:flex;gap:4px;flex-wrap:nowrap;align-items:center;padding:2px 0}
+.mm-cell-actions .mm-mini{height:28px;padding:0 6px;font-size:11px;white-space:nowrap}
+.mm-cell-actions .mm-mini .ico{width:13px;height:13px;flex:none}
+/* Under 1100px – icon-only with tooltips */
+@media(max-width:1100px){.mm-cell-actions .mm-mini span{display:none}}
+@media(max-width:1100px){.mm-cell-actions .mm-mini[aria-label]:after{content:attr(aria-label);position:absolute;right:100%;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:10px;padding:2px 6px;background:var(--bark);color:#fff;border-radius:4px;line-height:1;z-index:10}}
+@media(max-width:1100px){.mm-cell-actions .mm-mini[aria-label]{white-space:nowrap}}
+/* No extra wrapper needed — the form card itself is the sticky block. */
+.mm-card-band{margin:0 0 14px;border-radius:4px}
+.mm-form-card h3,.mm-table-card h3,.mm-wizard-card h3,.mm-booklist-card h3{margin:0 0 4px;font-size:20px;color:var(--bark)}
+.mm-form-card .sub,.mm-table-card .sub,.mm-wizard-card .sub,.mm-booklist-card .sub{margin:0 0 12px;font-size:13px}
+.mm-step-label{display:block;margin:16px 0 6px;font-size:13px;font-weight:700;color:var(--bark)}
+.mm-inline{display:flex;gap:8px;align-items:center;margin-top:8px}
+.mm-inline input{flex:1;min-width:0}
+.mm-inline .btn{flex:none;padding:9px 12px;font-size:13px}
+/* ==== SIDEBAR PAGE-SWITCH ANIMATION ==== */
+/* Route animation: simple fade only, no slide. */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0}}
+.page{view-transition-name:tab-panel;animation:fadeIn 150ms linear both}
+.page>*{animation:none}
+::view-transition-group(root){animation:none !important}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(tab-panel){opacity:1;transition:opacity 120ms linear}
+::view-transition-new(tab-panel){opacity:0;transition:opacity 180ms linear both}
+/* When a new tab is clicked, the transition appears to move from the active tab
+   because both old and new page content share view-transition-name:tab-panel */
+/* ---------- Master management section ---------- */
+.colgroup{width:9% 20% 31% 40%}
+
+/* Class header row – fixed badge overlap */
+'<tr class="mm-group-head">'+
+ '<td><button type="button" class="mm-chev" data-mm-toggle-group="'+g.id+'" aria-expanded="'+(!collapsed)+'" aria-label="'+(collapsed?'Expand':'Collapse')+' '+esc(g.name)+'">'+(collapsed?'▸':'▾')+'</button></td>'+
+ '<td><span class="mm-class-name">'+esc(g.name)+'</span> <span class="mm-count">'+g.subjects.length+' subject'+(g.subjects.length===1?'':'s')+'</span></td>'+
+ '<td data-label="Subjects" style="color:var(--mute);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:12ch;">'+(totalBooks?totalBooks+' book'+(totalBooks===1?'':'s'):'-')+'</td>'+
+ '<td data-label="Action"><span class="mm-cell-actions"><button type="button" class="mm-mini on-dark" data-mm-edit-class="'+g.id+'" aria-label="Edit '+esc(g.name)+'">'+editIcon+' Edit</button><button type="button" class="mm-mini on-dark danger" data-mm-delete-class="'+g.id+'" aria-label="Delete '+esc(g.name)+'">'+delIcon+' Delete class</button></span></td>'+
+'</tr>'+rows+'</tbody>';
+
+/* Master table HTML with correct colgroup */
+return '<div class="mm-table-scroll" role="region" aria-label="Classes and subjects" id="mm-table-scroll"><table class="mm-master-table"><caption class="sr-only">Classes and the subjects assigned to each class</caption>'+
+  '<colgroup><col style="width:9%"><col style="width:20%"><col style="width:31%"><col style="width:40%"></colgroup>'+
+  '<thead><tr><th scope="col">Sl No.</th><th scope="col">Class</th><th scope="col">Subject</th><th scope="col">Action</th></tr></thead>'+bodies+'</table></div>';
+
+/* mm-table-scroll with footer clearance */
+.mm-table-scroll{max-height:none;overflow:visible;border:0;padding-bottom:calc(var(--footer-h) + var(--band-bottom) + 24px)}
+
+/* navigateRoute – simplified view transition */
+async function navigateRoute(fn){
+ const run=async()=>{try{await fn()}catch(x){if(x?.error)toast(x.error)}afterRoute()};
+ if(document.startViewTransition&&!reduceMotion()){
+  // View-transition will animate from the old page's tab-panel position
+  // to the new page's tab-panel position, creating a tab-to-tab effect
+  const t=document.startViewTransition(run);await t.finished.catch(()=>{});
+  // Reset scroll instantly while page is invisible
+  try{window.scrollTo({top:0,behavior:'instant'});}catch(e){window.scrollTo(0,0)}
+  return;
+ }
+ await run();
+// Instant swap: reset scroll at end
+ try{window.scrollTo({top:0,behavior:'instant'});}catch(e){window.scrollTo(0,0)}
+}
+/* ---------- End Master management section ---------- */
+
+/* ---------- Wizard section ---------- */
+function mmInvalidateMaster(){MM.cacheEpoch++}
+async function masterRoute(){
+ MM.tab='classes';
+ mmRender(true);
+ try{
+  const [c,s,g]=await Promise.all([api('/classes'),api('/subjects'),api('/class-subjects')]);
+  MM.classes=c;MM.subjects=s;MM.groups=g;
+ }catch(x){toast(x.error||'Could not load the list.')}
+ mmRender();
+}
+async function booksRoute(){
+ MM.tab='books';
+ renderBooksPage(true);
+ try{
+  const [c,g,b]=await Promise.all([api('/classes'),api('/class-subjects'),api('/books')]);
+  MM.classes=c;MM.groups=g;MM.books=b;
+ }catch(x){toast(x.error||'Could not load books.')}
+ renderBooksPage();
+}
+function renderBooksPage(loading=false){
+ const inner=loading?art.loading('Preparing your list…'):mmBooksHtml();
+ root.innerHTML=shell('books',`<div class="mm-wrap"><h2>Book Repository</h2><p class="sub">Upload, review and manage books for your classes.</p><div class="band band--divider" aria-hidden="true"></div>${inner}</div>`);
+ if(!loading)mmBind();
+ function mmBind(){
+  document.querySelectorAll('[data-mm-close]').forEach(b=>b.onclick=close);
+  const auto=wrap.querySelector('[data-mm-focus]');if(auto)auto.focus();
+ }
+/* ---------- End wizard section ---------- */
+
+/* ---------- History section ---------- */
+function renderHistoryPage(loading=false){
+ const inner=loading?art.loading('Loading…'):mmHistoryHtml();
+ root.innerHTML=shell('history',`<div class="mm-wrap"><h2>History</h2>${inner}</div>`);
+ if(!loading)historyBind();
+ function historyBind(){
+  wrap.querySelectorAll('[data-mm-close]').forEach(b=>b.onclick=close);
+  wrap.querySelectorAll('[data-mm-again]').forEach(b=>b.onclick=()=>mmApplyAgain(b.dataset.mmAgain,b.dataset.mmAgainClass,m));
+ }
+/* ---------- End history section ---------- */

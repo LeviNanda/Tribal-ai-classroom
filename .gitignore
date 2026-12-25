@@ -1,0 +1,10 @@
+node_modules/
+.env
+.pgdata/
+
+# MERN backend
+backend/.mongo-data/
+backend/uploads/
+
+# React frontend
+frontend/dist/

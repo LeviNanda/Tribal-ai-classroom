@@ -1,0 +1,2 @@
+MongoDB connected: mongodb://127.0.0.1:27017/tribal_ai
+{"ts":"2026-12-24T09:55:04.987Z","level":"info","msg":"server.started","port":"3000"}

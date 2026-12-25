@@ -1,0 +1,75 @@
+{
+  "board": "Odisha Board (BSE Odisha)",
+  "note": "Subject names only - no textbook titles, publishers or ISBNs. Entries marked verify:true need a person to confirm them against the official BSE Odisha textbook list.",
+  "classes": {
+    "3": [
+      { "name": "Odia", "code": "odia", "order": 1, "verify": true },
+      { "name": "English", "code": "english", "order": 2, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 3 },
+      { "name": "Environmental Studies", "code": "evs", "order": 4, "verify": true },
+      { "name": "Art Education", "code": "art", "order": 5, "verify": true },
+      { "name": "Health and Physical Education", "code": "health", "order": 6, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 7, "verify": true }
+    ],
+    "4": [
+      { "name": "Odia", "code": "odia", "order": 1, "verify": true },
+      { "name": "English", "code": "english", "order": 2, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 3 },
+      { "name": "Environmental Studies", "code": "evs", "order": 4, "verify": true },
+      { "name": "Art Education", "code": "art", "order": 5, "verify": true },
+      { "name": "Health and Physical Education", "code": "health", "order": 6, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 7, "verify": true }
+    ],
+    "5": [
+      { "name": "Odia", "code": "odia", "order": 1, "verify": true },
+      { "name": "English", "code": "english", "order": 2, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 3 },
+      { "name": "Environmental Studies", "code": "evs", "order": 4, "verify": true },
+      { "name": "Art Education", "code": "art", "order": 5, "verify": true },
+      { "name": "Health and Physical Education", "code": "health", "order": 6, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 7, "verify": true }
+    ],
+    "6": [
+      { "name": "Odia", "code": "odia", "order": 1 },
+      { "name": "English", "code": "english", "order": 2 },
+      { "name": "Hindi", "code": "hindi", "order": 3, "verify": true },
+      { "name": "Sanskrit", "code": "sanskrit", "order": 4, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 5 },
+      { "name": "Science", "code": "science", "order": 6 },
+      { "name": "Social Science", "code": "social-science", "order": 7 },
+      { "name": "Art Education", "code": "art", "order": 8 },
+      { "name": "Health and Physical Education", "code": "health", "order": 9 },
+      { "name": "Work Education", "code": "work-education", "order": 10, "verify": true },
+      { "name": "Computer Education", "code": "computer", "order": 11, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 12, "verify": true }
+    ],
+    "7": [
+      { "name": "Odia", "code": "odia", "order": 1 },
+      { "name": "English", "code": "english", "order": 2 },
+      { "name": "Hindi", "code": "hindi", "order": 3, "verify": true },
+      { "name": "Sanskrit", "code": "sanskrit", "order": 4, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 5 },
+      { "name": "Science", "code": "science", "order": 6 },
+      { "name": "Social Science", "code": "social-science", "order": 7 },
+      { "name": "Art Education", "code": "art", "order": 8 },
+      { "name": "Health and Physical Education", "code": "health", "order": 9 },
+      { "name": "Work Education", "code": "work-education", "order": 10, "verify": true },
+      { "name": "Computer Education", "code": "computer", "order": 11, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 12, "verify": true }
+    ],
+    "8": [
+      { "name": "Odia", "code": "odia", "order": 1 },
+      { "name": "English", "code": "english", "order": 2 },
+      { "name": "Hindi", "code": "hindi", "order": 3, "verify": true },
+      { "name": "Sanskrit", "code": "sanskrit", "order": 4, "verify": true },
+      { "name": "Mathematics", "code": "maths", "order": 5 },
+      { "name": "Science", "code": "science", "order": 6 },
+      { "name": "Social Science", "code": "social-science", "order": 7 },
+      { "name": "Art Education", "code": "art", "order": 8 },
+      { "name": "Health and Physical Education", "code": "health", "order": 9 },
+      { "name": "Work Education", "code": "work-education", "order": 10, "verify": true },
+      { "name": "Computer Education", "code": "computer", "order": 11, "verify": true },
+      { "name": "Santali", "code": "santali", "order": 12, "verify": true }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 380" width="300" height="380" role="img" aria-label="Santali cover">
+ <rect width="300" height="380" fill="#f3e2cf"/>
+ <path d="M0 0h300v12H0z" fill="#7a3b1a" opacity=".12"/>
+ <path d="M0 380h300v-12H0z" fill="#7a3b1a" opacity=".12"/>
+ <g stroke="#7a3b1a" stroke-width="5" stroke-linecap="round">
+  <path d="M150 176V96"/>
+  <path d="M150 130c-34-4-50-26-48-54 32 0 52 22 48 54z" fill="#5b6b32"/>
+  <path d="M150 152c34-4 50-26 48-54-32 0-52 22-48 54z" fill="#7a8c46"/>
+  <path d="M150 176c-30 4-44 24-42 48 28 0 46-20 42-48z" fill="#5b6b32"/>
+  <path d="M150 176c30 4 44 24 42 48-28 0-46-20-42-48z" fill="#7a8c46"/>
+ </g>
+ <circle cx="150" cy="176" r="10" fill="#b8672e"/>
+ <g fill="#e2a23b">
+  <circle cx="118" cy="288" r="5"/><circle cx="150" cy="300" r="5"/><circle cx="182" cy="288" r="5"/>
+ </g>
+ <path d="M96 320h108" stroke="#7a3b1a" stroke-width="5" stroke-linecap="round"/>
+ <path d="M76 76l12 20H64z" fill="#b8672e"/>
+ <path d="M224 76l-12 20h24z" fill="#5b6b32"/>
+</svg>

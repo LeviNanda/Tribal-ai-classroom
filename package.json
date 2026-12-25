@@ -1,0 +1,33 @@
+{
+  "name": "tribal-ai-classroom",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Multilingual AI-powered classroom for tribal and rural schools (MERN)",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "npm --prefix backend start",
+    "dev": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "db": "npm --prefix backend run db",
+    "seed": "npm --prefix backend run seed",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix backend test",
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "start:legacy": "node server.js",
+    "migrate:legacy": "node db/migrate.js",
+    "seed:legacy": "node db/seed.js",
+    "db:local:legacy": "node db/local-db.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "pg": "^8.12.0"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20"
+  }
+}
