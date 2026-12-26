@@ -256,16 +256,36 @@ export default function Master() {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { setCover(c => ({ ...c, err: 'Choose a JPG, PNG or WebP image.' })); return; }
     const previous = cover.img;
     const preview = URL.createObjectURL(f);
-    setCover(c => ({ ...c, img: preview, status: 'Uploading…', err: '' }));
+    setCover(c => ({ ...c, img: preview, status: 'Uploading...', err: '' }));
     try {
       const blob = await resizeImage(f, 600, 750);
-      const fd = new FormData();
-      fd.append('cover', blob, 'cover.webp');
-      const r = await fetch('/api/class-subjects/' + cover.s.id + '/cover', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      let d = null;
+      // Prefer direct-to-R2 upload (preserves behavior, avoids serverless body limits).
+      let direct = null;
+      try {
+        const presign = await api('/class-subjects/' + cover.s.id + '/cover/upload-url', {
+          method: 'POST',
+          body: { contentType: blob.type || 'image/webp', size: blob.size }
+        });
+        if (presign && presign.uploadUrl && presign.key) direct = presign;
+      } catch (err) {
+        if (!(err.status === 400 && err.data?.code === 'DIRECT_UPLOAD_UNAVAILABLE')) throw err;
+      }
+
+      if (direct) {
+        const put = await fetch(direct.uploadUrl, { method: direct.method || 'PUT', headers: direct.headers || { 'Content-Type': blob.type || 'image/webp' }, body: blob });
+        if (!put.ok) throw new Error('Upload failed.');
+        d = await api('/class-subjects/' + cover.s.id + '/cover/finalize', { method: 'POST', body: { key: direct.key } });
+      } else {
+        const fd = new FormData();
+        fd.append('cover', blob, 'cover.webp');
+        const r = await fetch('/api/class-subjects/' + cover.s.id + '/cover', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd
+        });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Upload failed.');
+      }
+
       URL.revokeObjectURL(preview);
       setCover(c => ({ ...c, img: d.coverImage, status: 'Saved.' }));
       toast('Cover updated');

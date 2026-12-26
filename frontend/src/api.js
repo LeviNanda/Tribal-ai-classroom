@@ -1,4 +1,5 @@
 const TOKEN_KEY = 't', USER_KEY = 'u';
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const getUser = () => {
@@ -25,7 +26,7 @@ export class ApiError extends Error {
 export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   const token = getToken();
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-  const res = await fetch('/api' + path, {
+  const res = await fetch(API_BASE + '/api' + path, {
     method,
     headers: {
       ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}),

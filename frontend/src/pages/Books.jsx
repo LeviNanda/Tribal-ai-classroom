@@ -85,37 +85,59 @@ export default function Books() {
     setUpload(null);
   };
 
-  const submit = () => {
-    if (upload && upload.busy) return;
-    const fd = new FormData();
-    fd.append('classId', w.classId);
-    fd.append('subjectId', w.subjectId);
-    fd.append('title', w.title.trim());
-    fd.append('author', w.author || '');
-    fd.append('edition', w.edition || '');
-    fd.append('year', w.year || '');
-    fd.append('pageCount', w.pageCount || '');
-    fd.append('file', w.file);
-
+  const xhrRequest = ({ method, url, headers = {}, body, onProgress }) => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/books');
-    xhr.setRequestHeader('Authorization', 'Bearer ' + getToken());
-    xhr.upload.onprogress = e => {
-      if (e.lengthComputable) setUpload(u => ({ ...u, progress: Math.round(e.loaded / e.total * 100) }));
-    };
+    xhr.open(method, url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    if (onProgress) xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
     xhr.onload = () => {
-      let d = {};
-      try { d = JSON.parse(xhr.responseText); } catch { /* ignore */ }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        setUpload({ busy: false, progress: 100, ok: true, msg: 'Book uploaded successfully.' });
-        load().catch(() => {});
-      } else {
-        setUpload({ busy: false, progress: 0, ok: false, msg: d.error || 'Upload failed. Please retry.' });
-      }
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch { data = { raw: xhr.responseText }; }
+      if (xhr.status >= 200 && xhr.status < 300) resolve({ status: xhr.status, data });
+      else reject(Object.assign(new Error(data.error || 'Upload failed. Please retry.'), { status: xhr.status, data }));
     };
-    xhr.onerror = () => setUpload({ busy: false, progress: 0, ok: false, msg: 'Upload failed. Check your connection and retry.' });
-    setUpload({ busy: true, progress: 0, ok: null, msg: 'Uploading your book…' });
-    xhr.send(fd);
+    xhr.onerror = () => reject(new Error('Upload failed. Check your connection and retry.'));
+    xhr.send(body);
+  });
+
+  const submit = async () => {
+    if (upload && upload.busy) return;
+    const meta = {
+      classId: w.classId, subjectId: w.subjectId, title: w.title.trim(),
+      author: w.author || '', edition: w.edition || '', year: w.year || '', pageCount: w.pageCount || '',
+    };
+    setUpload({ busy: true, progress: 0, ok: null, msg: 'Preparing upload...' });
+    try {
+      // Prefer direct-to-R2 upload (avoids Vercel body limits). Falls back to multipart for local dev.
+      let direct = null;
+      try {
+        const presign = await api('/books/upload-url', {
+          method: 'POST',
+          body: { classId: meta.classId, subjectId: meta.subjectId, filename: w.file.name, contentType: w.file.type || 'application/pdf', size: w.file.size }
+        });
+        if (presign && presign.uploadUrl && presign.key) direct = presign;
+      } catch (e) {
+        if (!(e.status === 400 && e.data?.code === 'DIRECT_UPLOAD_UNAVAILABLE')) throw e;
+      }
+
+      if (direct) {
+        setUpload({ busy: true, progress: 0, ok: null, msg: 'Uploading your book...' });
+        await xhrRequest({ method: direct.method || 'PUT', url: direct.uploadUrl, headers: direct.headers || { 'Content-Type': w.file.type || 'application/pdf' }, body: w.file, onProgress: progress => setUpload(u => ({ ...u, progress })) });
+        setUpload(u => ({ ...u, progress: 100, msg: 'Saving book details...' }));
+        await api('/books/finalize', { method: 'POST', body: { ...meta, key: direct.key, fileName: w.file.name } });
+      } else {
+        const fd = new FormData();
+        Object.entries(meta).forEach(([k, v]) => fd.append(k, v));
+        fd.append('file', w.file);
+        setUpload({ busy: true, progress: 0, ok: null, msg: 'Uploading your book...' });
+        await xhrRequest({ method: 'POST', url: '/api/books', headers: { Authorization: 'Bearer ' + getToken() }, body: fd, onProgress: progress => setUpload(u => ({ ...u, progress })) });
+      }
+
+      setUpload({ busy: false, progress: 100, ok: true, msg: 'Book uploaded successfully.' });
+      load().catch(() => {});
+    } catch (x) {
+      setUpload({ busy: false, progress: 0, ok: false, msg: x.message || 'Upload failed. Please retry.' });
+    }
   };
 
   const finishUpload = () => {
@@ -136,12 +158,30 @@ export default function Books() {
     if (!file || !replaceId.current) return;
     const err = fileError(file);
     if (err) return toast(err);
-    const fd = new FormData();
-    fd.append('file', file);
     try {
-      const r = await fetch('/api/books/' + replaceId.current, { method: 'PUT', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Could not replace the book.');
+      // Prefer direct-to-R2 replace. Falls back to multipart for local dev.
+      let direct = null;
+      try {
+        const presign = await api('/books/' + replaceId.current + '/replace-upload-url', {
+          method: 'POST',
+          body: { filename: file.name, contentType: file.type || 'application/pdf', size: file.size }
+        });
+        if (presign && presign.uploadUrl && presign.key) direct = presign;
+      } catch (e) {
+        if (!(e.status === 400 && e.data?.code === 'DIRECT_UPLOAD_UNAVAILABLE')) throw e;
+      }
+
+      if (direct) {
+        await xhrRequest({ method: direct.method || 'PUT', url: direct.uploadUrl, headers: direct.headers || { 'Content-Type': file.type || 'application/pdf' }, body: file });
+        await api('/books/' + replaceId.current + '/replace-finalize', { method: 'POST', body: { key: direct.key, fileName: file.name } });
+      } else {
+        // Local/multipart fallback
+        const fd = new FormData();
+        fd.append('file', file);
+        const r = await fetch('/api/books/' + replaceId.current, { method: 'PUT', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Could not replace the book.');
+      }
       toast('Book replaced');
       await load();
     } catch (x) { toast(x.message); }

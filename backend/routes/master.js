@@ -174,7 +174,7 @@ async function deleteMasterEntities({ schoolId, user, classIds = [], subjectIds 
   if (classIds.length) await Class.deleteMany({ school_id: schoolId, id: { $in: classIds } });
   if (allSubjectIds.length) await Subject.deleteMany({ school_id: schoolId, id: { $in: allSubjectIds } });
 
-  books.forEach(b => storage.remove(b.file_key));
+  await Promise.all(books.map(b => storage.remove(b.file_key).catch(() => {})));
   for (const c of classes) {
     await logHistory(user, 'removed', 'class', c.name, c.name, {
       subjects: csRows.filter(r => r.class_id === c.id).map(r => subjectName[r.subject_id])
@@ -207,7 +207,7 @@ router.delete('/classes/:id', auth, teacherOnly, h(async (req, res) => {
   if (bookRows.length) await Book.deleteMany({ id: { $in: bookRows.map(b => b.id) } });
   await ClassSubject.deleteMany({ class_id: id });
   await Class.deleteOne({ id });
-  bookRows.forEach(b => storage.remove(b.file_key));
+  await Promise.all(bookRows.map(b => storage.remove(b.file_key).catch(() => {})));
   await logHistory(req.user, 'removed', 'class', c.name, c.name, { subjects, books, forced: true });
   res.json({ ok: true, subjects, books });
 }));
@@ -541,16 +541,73 @@ router.get('/master-history', auth, teacherOnly, h(async (req, res) => {
 }));
 
 /* ---------- Subject cover images ---------- */
-// Public image files (not sensitive - only cover art). Keys are UUID file names.
-const coverFile = (req, res) => {
-  const key = path.basename(String(req.params.key || ''));
-  if (!key || !storage.coverExists(key)) return res.status(404).end();
+// Serves cover images. For R2, redirects to a short-lived signed URL.
+// Legacy local keys are filename-only; R2 keys are URL-encoded full object keys.
+function coverKeyFromParam(raw) {
+  let decoded = String(raw || '');
+  try { decoded = decodeURIComponent(decoded); } catch { /* keep raw */ }
+  if (!decoded) return '';
+  // Legacy/local filename
+  if (!decoded.includes('/')) return path.basename(decoded);
+  // R2 key (covers/school-.../uuid.ext) - only allow cover prefix
+  const clean = decoded.replace(/^\/+/, '');
+  if (!clean.startsWith('covers/')) return '';
+  return clean;
+}
+function coverKeyFromUrl(url) {
+  const raw = String(url || '');
+  if (!raw.startsWith('/covers/')) return '';
+  return coverKeyFromParam(raw.slice('/covers/'.length));
+}
+
+const coverFile = h(async (req, res) => {
+  const key = coverKeyFromParam(req.params.key);
+  if (!key) return res.status(404).end();
+  const exists = await storage.coverExists(key);
+  if (!exists) return res.status(404).end();
   const mime = /\.png$/i.test(key) ? 'image/png' : /\.jpe?g$/i.test(key) ? 'image/jpeg' : 'image/webp';
+  if (storage.isR2()) {
+    const url = await storage.signedCoverUrl(key);
+    res.set('Cache-Control', 'private, max-age=300');
+    return res.redirect(302, url);
+  }
   res.set('Content-Type', mime);
   res.set('Cache-Control', 'public, max-age=31536000, immutable');
-  storage.readCover(key).pipe(res);
-};
+  const stream = await storage.readCover(key);
+  stream.pipe(res);
+});
 router.get('/covers/:key', coverFile);
+
+router.post('/class-subjects/:id/cover/upload-url', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured. Use multipart upload.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const id = +req.params.id;
+  const cs = await ClassSubject.findOne({ id }).lean();
+  const cls = cs && await Class.findOne({ id: cs.class_id, school_id: req.user.schoolId }).lean();
+  if (!cs || !cls) return res.status(404).json({ error: 'Subject not found.' });
+  const signed = await storage.presignCoverUpload({
+    contentType: String(req.body.contentType || '').toLowerCase(),
+    size: Number(req.body.size || 0),
+    schoolId: req.user.schoolId
+  });
+  res.json(signed);
+}));
+
+router.post('/class-subjects/:id/cover/finalize', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const id = +req.params.id;
+  const key = String(req.body.key || '');
+  if (!key.startsWith(`covers/school-${req.user.schoolId}/`)) return res.status(400).json({ error: 'Invalid upload key.' });
+  const cs = await ClassSubject.findOne({ id }).lean();
+  const cls = cs && await Class.findOne({ id: cs.class_id, school_id: req.user.schoolId }).lean();
+  if (!cs || !cls) return res.status(404).json({ error: 'Subject not found.' });
+  const head = await storage.head(key);
+  if (!head) return res.status(400).json({ error: 'Uploaded image was not found. Please upload again.' });
+  const url = '/covers/' + encodeURIComponent(key);
+  await ClassSubject.updateOne({ id }, { cover_image: url });
+  const oldKey = coverKeyFromUrl(cs.cover_image);
+  if (oldKey) await storage.removeCover(oldKey).catch(() => {});
+  res.json({ ok: true, coverImage: url });
+}));
 
 router.post('/class-subjects/:id/cover', auth, teacherOnly, storage.imageUpload.single('cover'), h(async (req, res) => {
   const id = +req.params.id;
@@ -561,10 +618,11 @@ router.post('/class-subjects/:id/cover', auth, teacherOnly, storage.imageUpload.
   const cs = await ClassSubject.findOne({ id }).lean();
   const cls = cs && await Class.findOne({ id: cs.class_id, school_id: req.user.schoolId }).lean();
   if (!cs || !cls) return res.status(404).json({ error: 'Subject not found.' });
-  const key = storage.saveCover(req.file.buffer, type.ext);
-  const url = '/covers/' + key;
+  const key = await storage.saveCover(req.file.buffer, type.ext, { schoolId: req.user.schoolId });
+  const url = '/covers/' + encodeURIComponent(key);
   await ClassSubject.updateOne({ id }, { cover_image: url });
-  if (cs.cover_image && cs.cover_image.startsWith('/covers/')) storage.removeCover(cs.cover_image.slice('/covers/'.length));
+  const oldKey = coverKeyFromUrl(cs.cover_image);
+  if (oldKey) await storage.removeCover(oldKey).catch(() => {});
   res.json({ ok: true, coverImage: url });
 }));
 
@@ -576,7 +634,8 @@ router.delete('/class-subjects/:id/cover', auth, teacherOnly, h(async (req, res)
   const subj = await Subject.findOne({ id: cs.subject_id }).lean();
   const sample = covers.placeholderForCode(subj?.code);
   await ClassSubject.updateOne({ id }, { cover_image: sample });
-  if (cs.cover_image && cs.cover_image.startsWith('/covers/')) storage.removeCover(cs.cover_image.slice('/covers/'.length));
+  const oldKey = coverKeyFromUrl(cs.cover_image);
+  if (oldKey) await storage.removeCover(oldKey).catch(() => {});
   res.json({ ok: true, coverImage: sample });
 }));
 

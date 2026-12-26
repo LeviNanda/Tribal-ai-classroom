@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const path = require('path');
 const { Book, Class, Subject, ClassSubject, User } = require('../models');
 const storage = require('../storage');
@@ -27,6 +27,22 @@ async function decorate(books) {
   });
 }
 
+async function validateScope(req, { classId, subjectId }) {
+  const cls = await Class.findOne({ id: Number(classId), school_id: req.user.schoolId }).lean();
+  const cs = cls && await ClassSubject.findOne({ class_id: Number(classId), subject_id: Number(subjectId) }).lean();
+  return cs ? { cls, cs } : null;
+}
+
+function cleanMeta(body) {
+  return {
+    title: clean(body.title),
+    author: clean(body.author) || null,
+    edition: clean(body.edition) || null,
+    year: clean(body.year) || null,
+    pageCount: body.pageCount ? Number(body.pageCount) : null,
+  };
+}
+
 router.get('/books', auth, teacherOnly, h(async (req, res) => {
   const filter = { school_id: req.user.schoolId };
   if (req.query.classId || req.query.subjectId) {
@@ -40,20 +56,86 @@ router.get('/books', auth, teacherOnly, h(async (req, res) => {
   res.json(await decorate(books));
 }));
 
-router.post('/books', auth, teacherOnly, storage.upload.single('file'), h(async (req, res) => {
-  const classId = Number(req.body.classId), subjectId = Number(req.body.subjectId), title = clean(req.body.title);
-  if (!req.file) return res.status(400).json({ error: 'Choose a PDF file to upload.' });
-  if (!storage.isPdf(req.file.filename)) { storage.remove(req.file.filename); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
-  if (!title) { storage.remove(req.file.filename); return res.status(400).json({ error: 'Enter a book title.' }); }
-  const cls = await Class.findOne({ id: classId, school_id: req.user.schoolId }).lean();
-  const cs = cls && await ClassSubject.findOne({ class_id: classId, subject_id: subjectId }).lean();
-  if (!cs) { storage.remove(req.file.filename); return res.status(404).json({ error: 'Choose a class and subject from your school.' }); }
+// Presigned direct upload (R2). Frontend uploads file directly to R2, then calls /books/finalize.
+router.post('/books/upload-url', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured. Use multipart upload.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const classId = Number(req.body.classId), subjectId = Number(req.body.subjectId);
+  const filename = clean(req.body.filename) || 'book.pdf';
+  const contentType = String(req.body.contentType || '').toLowerCase();
+  const size = Number(req.body.size || 0);
+  if (!/\.pdf$/i.test(filename) || contentType !== 'application/pdf') return res.status(400).json({ error: 'Only PDF files are allowed.' });
+  if (!size || size < 1) return res.status(400).json({ error: 'Choose a PDF file to upload.' });
+  if (Number.isFinite(storage.MAX_BYTES) && size > storage.MAX_BYTES) return res.status(400).json({ error: `The PDF is larger than ${Math.round(storage.MAX_BYTES / (1024 * 1024))} MB.` });
+  const scope = await validateScope(req, { classId, subjectId });
+  if (!scope) return res.status(404).json({ error: 'Choose a class and subject from your school.' });
+  const signed = await storage.presignBookUpload({ filename, contentType, size, schoolId: req.user.schoolId });
+  res.json(signed);
+}));
+
+router.post('/books/:id/replace-upload-url', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured. Use multipart upload.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const id = +req.params.id;
+  const old = await Book.findOne({ id, school_id: req.user.schoolId }).lean();
+  if (!old) return res.status(404).json({ error: 'Book not found.' });
+  const filename = clean(req.body.filename) || 'book.pdf';
+  const contentType = String(req.body.contentType || '').toLowerCase();
+  const size = Number(req.body.size || 0);
+  if (!/\.pdf$/i.test(filename) || contentType !== 'application/pdf') return res.status(400).json({ error: 'Only PDF files are allowed.' });
+  if (!size || size < 1) return res.status(400).json({ error: 'Choose a PDF file to upload.' });
+  if (Number.isFinite(storage.MAX_BYTES) && size > storage.MAX_BYTES) return res.status(400).json({ error: `The PDF is larger than ${Math.round(storage.MAX_BYTES / (1024 * 1024))} MB.` });
+  const signed = await storage.presignBookUpload({ filename, contentType, size, schoolId: req.user.schoolId });
+  res.json(signed);
+}));
+
+router.post('/books/finalize', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const classId = Number(req.body.classId), subjectId = Number(req.body.subjectId);
+  const key = String(req.body.key || '');
+  const meta = cleanMeta(req.body);
+  if (!meta.title) return res.status(400).json({ error: 'Enter a book title.' });
+  if (!key.startsWith(`books/school-${req.user.schoolId}/`)) return res.status(400).json({ error: 'Invalid upload key.' });
+  const scope = await validateScope(req, { classId, subjectId });
+  if (!scope) return res.status(404).json({ error: 'Choose a class and subject from your school.' });
+  const head = await storage.head(key);
+  if (!head) return res.status(400).json({ error: 'Uploaded file was not found. Please upload again.' });
+  const size = Number(head.ContentLength || head.contentLength || 0);
+  if (Number.isFinite(storage.MAX_BYTES) && size > storage.MAX_BYTES) {
+    await storage.remove(key);
+    return res.status(400).json({ error: `The PDF is larger than ${Math.round(storage.MAX_BYTES / (1024 * 1024))} MB.` });
+  }
+  // Basic PDF signature check by reading first bytes.
+  const okPdf = await storage.isPdf(key);
+  if (!okPdf) { await storage.remove(key); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
+
   const book = await Book.create({
-    school_id: req.user.schoolId, class_subject_id: cs.id, title,
-    author: clean(req.body.author) || null, edition: clean(req.body.edition) || null,
-    year: clean(req.body.year) || null, file_key: storage.save(req.file),
+    school_id: req.user.schoolId, class_subject_id: scope.cs.id, title: meta.title,
+    author: meta.author, edition: meta.edition, year: meta.year, file_key: key,
+    file_name: clean(req.body.fileName) || path.basename(key), file_size: size || null,
+    page_count: meta.pageCount, uploaded_by: req.user.id
+  });
+  Promise.resolve()
+    .then(() => ai.indexBook({ bookId: book.id, fileUrl: '/api/books/' + book.id + '/file', classId, subjectId }))
+    .catch(() => {});
+  res.status(201).json(book.toJSON());
+}));
+
+// Legacy/local multipart upload (kept for local dev/tests and small-file fallback).
+router.post('/books', auth, teacherOnly, storage.upload.single('file'), h(async (req, res) => {
+  const classId = Number(req.body.classId), subjectId = Number(req.body.subjectId);
+  const meta = cleanMeta(req.body);
+  if (!req.file) return res.status(400).json({ error: 'Choose a PDF file to upload.' });
+  const localKey = req.file.filename;
+  const isPdf = await storage.isPdf(localKey);
+  if (!isPdf) { await storage.remove(localKey); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
+  if (!meta.title) { await storage.remove(localKey); return res.status(400).json({ error: 'Enter a book title.' }); }
+  const scope = await validateScope(req, { classId, subjectId });
+  if (!scope) { await storage.remove(localKey); return res.status(404).json({ error: 'Choose a class and subject from your school.' }); }
+  const fileKey = await storage.save(req.file);
+  const book = await Book.create({
+    school_id: req.user.schoolId, class_subject_id: scope.cs.id, title: meta.title,
+    author: meta.author, edition: meta.edition, year: meta.year, file_key: fileKey,
     file_name: clean(req.file.originalname), file_size: req.file.size,
-    page_count: req.body.pageCount ? Number(req.body.pageCount) : null, uploaded_by: req.user.id
+    page_count: meta.pageCount, uploaded_by: req.user.id
   });
   Promise.resolve()
     .then(() => ai.indexBook({ bookId: book.id, fileUrl: '/api/books/' + book.id + '/file', classId, subjectId }))
@@ -63,10 +145,18 @@ router.post('/books', auth, teacherOnly, storage.upload.single('file'), h(async 
 
 router.get('/books/:id/file', auth, teacherOnly, h(async (req, res) => {
   const book = await Book.findOne({ id: +req.params.id, school_id: req.user.schoolId }).lean();
-  if (!book || !storage.exists(book.file_key)) return res.status(404).json({ error: 'Book file not found.' });
+  if (!book) return res.status(404).json({ error: 'Book file not found.' });
+  const exists = await storage.exists(book.file_key);
+  if (!exists) return res.status(404).json({ error: 'Book file not found.' });
+  const name = path.basename(String(book.file_name || 'book.pdf')).replace(/"/g, '');
+  if (storage.isR2()) {
+    const url = await storage.signedBookUrl(book.file_key, { filename: name, download: false });
+    return res.redirect(302, url);
+  }
   res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', 'inline; filename="' + path.basename(book.file_name).replace(/"/g, '') + '"');
-  storage.read(book.file_key).pipe(res);
+  res.set('Content-Disposition', 'inline; filename="' + name + '"');
+  const stream = await storage.read(book.file_key);
+  stream.pipe(res);
 }));
 
 router.get('/books/:id', auth, teacherOnly, h(async (req, res) => {
@@ -79,22 +169,54 @@ router.get('/books/:id', auth, teacherOnly, h(async (req, res) => {
 router.put('/books/:id', auth, teacherOnly, storage.upload.single('file'), h(async (req, res) => {
   const id = +req.params.id;
   const old = await Book.findOne({ id, school_id: req.user.schoolId }).lean();
-  if (!old) { if (req.file) storage.remove(req.file.filename); return res.status(404).json({ error: 'Book not found.' }); }
-  if (req.file && !storage.isPdf(req.file.filename)) { storage.remove(req.file.filename); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
+  if (!old) { if (req.file) await storage.remove(req.file.filename); return res.status(404).json({ error: 'Book not found.' }); }
+  if (req.file) {
+    const okPdf = await storage.isPdf(req.file.filename);
+    if (!okPdf) { await storage.remove(req.file.filename); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
+  }
+  const meta = cleanMeta(req.body);
   const update = {
-    title: clean(req.body.title) || old.title,
-    author: clean(req.body.author) || null,
-    edition: clean(req.body.edition) || null,
-    year: clean(req.body.year) || null,
-    page_count: req.body.pageCount ? Number(req.body.pageCount) : old.page_count
+    title: meta.title || old.title,
+    author: req.body.author !== undefined ? meta.author : old.author,
+    edition: req.body.edition !== undefined ? meta.edition : old.edition,
+    year: req.body.year !== undefined ? meta.year : old.year,
+    page_count: req.body.pageCount ? meta.pageCount : old.page_count
   };
   if (req.file) {
-    update.file_key = storage.save(req.file);
+    update.file_key = await storage.save(req.file);
     update.file_name = clean(req.file.originalname);
     update.file_size = req.file.size;
   }
   const book = await Book.findOneAndUpdate({ id }, update, { new: true }).lean();
-  if (req.file) storage.remove(old.file_key);
+  if (req.file) await storage.remove(old.file_key);
+  res.json(book);
+}));
+
+// Presigned replace for R2: client uploads new PDF to R2, then calls this endpoint.
+router.post('/books/:id/replace-finalize', auth, teacherOnly, h(async (req, res) => {
+  if (!storage.isR2()) return res.status(400).json({ error: 'Direct upload is not configured.', code: 'DIRECT_UPLOAD_UNAVAILABLE' });
+  const id = +req.params.id;
+  const old = await Book.findOne({ id, school_id: req.user.schoolId }).lean();
+  if (!old) return res.status(404).json({ error: 'Book not found.' });
+  const key = String(req.body.key || '');
+  if (!key.startsWith(`books/school-${req.user.schoolId}/`)) return res.status(400).json({ error: 'Invalid upload key.' });
+  const head = await storage.head(key);
+  if (!head) return res.status(400).json({ error: 'Uploaded file was not found. Please upload again.' });
+  const okPdf = await storage.isPdf(key);
+  if (!okPdf) { await storage.remove(key); return res.status(400).json({ error: 'That file is not a valid PDF.' }); }
+  const meta = cleanMeta(req.body);
+  const update = {
+    file_key: key,
+    file_name: clean(req.body.fileName) || path.basename(key),
+    file_size: Number(head.ContentLength || head.contentLength || 0) || old.file_size,
+  };
+  if (req.body.title !== undefined) update.title = meta.title || old.title;
+  if (req.body.author !== undefined) update.author = meta.author;
+  if (req.body.edition !== undefined) update.edition = meta.edition;
+  if (req.body.year !== undefined) update.year = meta.year;
+  if (req.body.pageCount !== undefined) update.page_count = meta.pageCount;
+  const book = await Book.findOneAndUpdate({ id }, update, { new: true }).lean();
+  if (old.file_key && old.file_key !== key) await storage.remove(old.file_key);
   res.json(book);
 }));
 
@@ -102,7 +224,7 @@ router.delete('/books/:id', auth, teacherOnly, h(async (req, res) => {
   const book = await Book.findOne({ id: +req.params.id, school_id: req.user.schoolId }).lean();
   if (!book) return res.status(404).json({ error: 'Book not found.' });
   await Book.deleteOne({ id: book.id });
-  storage.remove(book.file_key);
+  await storage.remove(book.file_key);
   res.json({ ok: true });
 }));
 

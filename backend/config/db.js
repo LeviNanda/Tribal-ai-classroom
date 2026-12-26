@@ -19,8 +19,8 @@ async function connect() {
 
   cached.promise = (async () => {
     if (!uri) {
-      if (process.env.VERCEL) {
-        throw new Error('MONGODB_URI is required on Vercel. Set it in Project Settings > Environment Variables (use MongoDB Atlas).');
+      if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+        throw new Error('MONGODB_URI is required in production/Vercel. Set it to a MongoDB Atlas connection string.');
       }
       // Embedded MongoDB is for local dev only (not supported on Vercel/serverless).
       const path = require('path');
