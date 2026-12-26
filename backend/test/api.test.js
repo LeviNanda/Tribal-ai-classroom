@@ -288,3 +288,65 @@ test('students cannot modify subjects', async () => {
   assert.equal((await authed(tokenStudent, '/class-subjects/1', { method: 'DELETE' })).status, 403);
   assert.equal((await authed(tokenStudent, '/subjects/1', { method: 'PATCH', body: JSON.stringify({ active: false }) })).status, 403);
 });
+
+
+test('Santali AI teacher foundation: approved lesson session flow is school-scoped', async () => {
+  // use existing classA/subjectA/moduleA/lessonIds; create approved content (test fixture)
+  const cs = await models.ClassSubject.findOne({ class_id: classA.id, subject_id: subjectA.id }).lean();
+  const content = await models.AiLessonContent.create({
+    school_id: schoolA.id, class_id: classA.id, class_subject_id: cs.id, module_id: moduleA.id, lesson_id: lessonIds[0],
+    title: 'Water Cycle Intro', language: 'Santali', script: 'Ol Chiki', difficulty: 'easy', approved: true,
+    introduction_ol_chiki: 'ᱱᱚᱣᱟ ᱫᱚ ᱫᱟᱜ ᱪᱟᱠᱨᱟ ᱨᱮᱭᱟᱜ ᱯᱟᱲᱦᱟᱣ ᱠᱟᱱᱟ ᱾',
+    explanation_ol_chiki: 'ᱫᱟᱜ ᱫᱚ ᱵᱷᱟᱯ ᱚᱜ ᱠᱟᱱᱟ, ᱨᱤᱢᱤᱞ ᱚᱜ ᱠᱟᱱᱟ, ᱟᱨ ᱡᱷᱤᱡ ᱚᱜ ᱠᱟᱱᱟ ᱾',
+    examples: ['ᱥᱩᱨᱡ ᱫᱟᱜ ᱵᱷᱟᱯ ᱚᱜ ᱚᱪᱚ ᱟᱭ ᱾'],
+    practice_questions: [{ prompt_ol_chiki: 'ᱫᱟᱜ ᱪᱮᱫ ᱛᱮ ᱵᱷᱟᱯ ᱚᱜ ᱟ? ᱡᱚᱵᱟᱵ: ᱥᱩᱨᱡ', expected_answers: ['sun', 'suraj', 'ᱥᱩᱨᱡ'], hint_ol_chiki: 'ᱥᱩᱨᱡ ᱞᱚᱞᱚ ᱮᱢᱚᱜ ᱠᱟᱱᱟ ᱾' }],
+    final_assessment: [{ prompt_ol_chiki: 'ᱫᱟᱜ ᱪᱟᱠᱨᱟ ᱨᱮ ᱢᱤᱫ ᱫᱷᱟᱯ ᱢᱮᱱᱟᱜᱼᱟ: ᱵᱷᱟᱯ ᱚᱜ. ᱥᱟᱹᱨᱤ/ᱵᱷᱩᱞ?', expected_answers: ['true', 'sahi', 'ᱥᱟᱹᱨᱤ'], hint_ol_chiki: 'ᱦᱚᱭ, ᱵᱷᱟᱯ ᱚᱜ ᱫᱚ ᱢᱤᱫ ᱫᱷᱟᱯ ᱠᱟᱱᱟ ᱾' }]
+  });
+
+  // list approved lessons for this chapter
+  const listR = await authed(tokenA, '/ai/approved-lessons?classSubjectId=' + cs.id + '&moduleId=' + moduleA.id);
+  assert.equal(listR.status, 200);
+  const list = await listR.json();
+  assert.ok(list.some(x => x.lesson_id === lessonIds[0]));
+
+  // other school cannot see it
+  const listB = await authed(tokenB, '/ai/approved-lessons?classSubjectId=' + cs.id + '&moduleId=' + moduleA.id);
+  assert.equal((await listB.json()).length, 0);
+
+  // start session
+  const startR = await post(tokenA, '/ai/sessions', { classSubjectId: cs.id, moduleId: moduleA.id, lessonId: lessonIds[0] });
+  assert.equal(startR.status, 200);
+  const started = await startR.json();
+  assert.equal(started.session.status, 'active');
+  assert.equal(started.context.language, 'Santali');
+  assert.ok(started.messages.length >= 1);
+
+  // respond (wrong then correct/assessment)
+  const wrongR = await post(tokenA, '/ai/sessions/' + started.session.id + '/respond', { answer: 'wrong' });
+  assert.equal(wrongR.status, 200);
+  const wrong = await wrongR.json();
+  assert.equal(wrong.session.status, 'active');
+
+  const okR = await post(tokenA, '/ai/sessions/' + started.session.id + '/respond', { answer: 'sun' });
+  assert.equal(okR.status, 200);
+  const ok = await okR.json();
+  assert.ok(['active','completed'].includes(ok.session.status));
+
+  // finish assessment if still active
+  let sid = started.session.id;
+  let final = ok;
+  if (final.session.status !== 'completed') {
+    const finR = await post(tokenA, '/ai/sessions/' + sid + '/respond', { answer: 'true' });
+    assert.equal(finR.status, 200);
+    final = await finR.json();
+  }
+  assert.equal(final.session.status, 'completed');
+
+  // other school cannot read session
+  const getB = await authed(tokenB, '/ai/sessions/' + sid);
+  assert.equal(getB.status, 404);
+
+  // unapproved lesson cannot start
+  const unapproved = await post(tokenA, '/ai/sessions', { classSubjectId: cs.id, moduleId: moduleA.id, lessonId: lessonIds[1] });
+  assert.equal(unapproved.status, 404);
+});

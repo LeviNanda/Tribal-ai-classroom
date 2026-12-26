@@ -17,6 +17,7 @@ const Reports = lazy(() => import('./pages/Reports.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Master = lazy(() => import('./pages/Master.jsx'));
 const Books = lazy(() => import('./pages/Books.jsx'));
+const AiTeacher = lazy(() => import('./pages/AiTeacher.jsx'));
 
 function Protected() {
   if (!getToken()) return <Navigate to="/login" replace />;
@@ -61,6 +62,7 @@ export default function App() {
                 <Route path="/reports" element={<Reports />} />
                 <Route path="/master" element={<Master />} />
                 <Route path="/books" element={<Books />} />
+                <Route path="/ai-teacher" element={<AiTeacher />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Route>

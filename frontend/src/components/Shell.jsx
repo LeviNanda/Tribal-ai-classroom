@@ -6,6 +6,7 @@ import { clearAuth, getUser } from '../api.js';
 const NAV = [
   ['home', 'Home', 'home'],
   ['classes', 'Classroom', 'classroom'],
+  ['ai-teacher', 'AI Teacher', 'quiz'],
   ['quiz', 'Quizzes', 'quiz'],
   ['reports', 'Reports', 'reports'],
   ['master', 'Master Management', 'master'],

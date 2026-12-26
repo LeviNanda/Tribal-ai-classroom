@@ -179,6 +179,60 @@ const MasterHistory = model('MasterHistory', {
   created_at: { type: Date, default: Date.now }
 });
 
+/* ---------- Santali AI Teacher (foundation) ---------- */
+const AiLessonContent = model('AiLessonContent', {
+  school_id: { type: Number, required: true, index: true },
+  class_id: { type: Number, required: true, index: true },
+  class_subject_id: { type: Number, required: true, index: true },
+  module_id: { type: Number, required: true, index: true },
+  lesson_id: { type: Number, required: true, index: true },
+  title: { type: String, required: true },
+  language: { type: String, default: 'Santali' },
+  script: { type: String, default: 'Ol Chiki' },
+  difficulty: { type: String, enum: ['easy', 'medium', 'hard'], default: 'easy' },
+  introduction_ol_chiki: { type: String, default: '' },
+  explanation_ol_chiki: { type: String, default: '' },
+  examples: { type: [String], default: [] },
+  practice_questions: { type: [Schema.Types.Mixed], default: [] }, // {prompt_ol_chiki, expected_answers[], hint_ol_chiki}
+  final_assessment: { type: [Schema.Types.Mixed], default: [] },
+  approved: { type: Boolean, default: false },
+  created_by: Number,
+  updated_by: Number,
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now }
+});
+AiLessonContent.schema.index({ school_id: 1, class_subject_id: 1, module_id: 1, lesson_id: 1 }, { unique: true });
+AiLessonContent.schema.index({ school_id: 1, approved: 1 });
+
+const AiLessonSession = model('AiLessonSession', {
+  school_id: { type: Number, required: true, index: true },
+  user_id: { type: Number, required: true, index: true },
+  content_id: { type: Number, required: true, index: true },
+  class_id: Number,
+  class_subject_id: Number,
+  module_id: Number,
+  lesson_id: Number,
+  status: { type: String, enum: ['active', 'completed', 'abandoned'], default: 'active' },
+  stage: { type: String, default: 'introduction' }, // introduction|explanation|check|correction|practice|assessment|completed
+  state: { type: Schema.Types.Mixed, default: {} }, // teaching state machine
+  started_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now },
+  completed_at: Date
+});
+AiLessonSession.schema.index({ school_id: 1, user_id: 1, created_at: -1 });
+
+const AiLessonMessage = model('AiLessonMessage', {
+  school_id: { type: Number, required: true, index: true },
+  session_id: { type: Number, required: true, index: true },
+  user_id: { type: Number, index: true },
+  role: { type: String, enum: ['teacher', 'student', 'system'], required: true },
+  stage: String,
+  text: { type: String, default: '' },
+  meta: { type: Schema.Types.Mixed, default: {} },
+  created_at: { type: Date, default: Date.now }
+});
+AiLessonMessage.schema.index({ session_id: 1, id: 1 });
+
 /* ---------- Compound indexes for the hot query paths ---------- */
 User.schema.index({ school_id: 1, role: 1 });
 Classroom.schema.index({ school_id: 1, created_at: -1 });
@@ -194,5 +248,6 @@ Interaction.schema.index({ session_id: 1, id: 1 });
 module.exports = {
   Counter, nextId,
   School, User, Module, Lesson, Question, Classroom, Session, Interaction, Attempt,
-  Class, Subject, ClassSubject, Book, MasterHistory
+  Class, Subject, ClassSubject, Book, MasterHistory,
+  AiLessonContent, AiLessonSession, AiLessonMessage
 };
