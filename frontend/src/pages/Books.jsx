@@ -299,14 +299,21 @@ export default function Books() {
     <div className="mm-bookrow" role="row">
       <div className="mm-bookname" role="cell">
         <div className="mm-pdficon" aria-hidden="true">PDF</div>
-        <div style={{ minWidth: 0 }}>
+        <div className="mm-bookname-text">
           <b title={b.title}>{b.title}</b>
           <small>{b.subject_name || 'Unassigned subject'}</small>
         </div>
       </div>
-      <div role="cell">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</div>
-      <div role="cell">{fmtBytes(b.file_size)}</div>
-      <div role="cell">{fmtDate(b.created_at)}</div>
+      <div className="mm-bookmeta mm-bookmeta-stacked" role="cell">
+        <span className="mm-bookmeta-item">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</span>
+        <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
+        <span className="mm-bookmeta-item mm-nowrap">{fmtBytes(b.file_size)}</span>
+        <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
+        <span className="mm-bookmeta-item mm-nowrap">{fmtDate(b.created_at)}</span>
+      </div>
+      <div className="mm-bookmeta-col" role="cell">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</div>
+      <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtBytes(b.file_size)}</div>
+      <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtDate(b.created_at)}</div>
       <div className="mm-row-actions" role="cell">
         <button type="button" className="btn ghost" onClick={() => viewBook(b.id)}>View PDF</button>
         <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
