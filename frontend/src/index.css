@@ -660,3 +660,33 @@ svg.art.logo{height:26px;width:auto;flex:none;color:var(--side-ink);margin:0}
 .mm-page-head .sub{margin:0}
 .mm-page-head .btn{display:inline-flex;align-items:center;gap:8px;flex:none}
 .mm-page-head .btn .ico{width:18px;height:18px}
+
+/* Book repository redesign */
+.mm-tabbar{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:0 0 14px}
+.mm-tabbtn{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--mute);font:inherit;font-size:14px;font-weight:700;padding:10px 12px;cursor:pointer}
+.mm-tabbtn:hover{color:var(--bark);background:#fff8ef}
+.mm-tabbtn[aria-selected="true"]{color:var(--clay);border-bottom-color:var(--clay);background:transparent}
+.mm-class-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.mm-class-tile{border:1px solid var(--line);background:#fffaf3;border-radius:12px;padding:14px;text-align:left;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.mm-class-tile:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(122,59,26,.08)}
+.mm-class-tile b{display:block;color:var(--bark);font-size:16px;margin-bottom:4px}
+.mm-class-tile small{color:var(--mute);font-size:12px}
+.mm-backlink{border:0;background:none;color:var(--clay);font:inherit;font-size:13px;font-weight:700;padding:0;cursor:pointer;margin-bottom:10px}
+.mm-backlink:hover{text-decoration:underline}
+.mm-bookrows{display:flex;flex-direction:column}
+.mm-bookrow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,.8fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #f4e8da}
+.mm-bookrow:last-child{border-bottom:0}
+.mm-bookrow-head{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);font-weight:700;padding-top:0}
+.mm-bookname{display:flex;align-items:center;gap:10px;min-width:0}
+.mm-bookname b{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-bookname small{display:block;color:var(--mute);font-size:12px}
+.mm-pdficon{width:28px;height:28px;border-radius:8px;background:#f7ece0;color:var(--clay);display:grid;place-items:center;flex:none;font-size:11px;font-weight:800}
+.mm-row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mm-history-tools{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.mm-history-tools input,.mm-history-tools select{max-width:260px}
+@media(max-width:900px){
+  .mm-bookrow,.mm-bookrow-head{grid-template-columns:1fr;gap:4px}
+  .mm-bookrow-head{display:none}
+  .mm-bookrow{padding:12px 0}
+  .mm-row-actions{justify-content:flex-start;margin-top:6px}
+}

@@ -6,10 +6,10 @@ import { ArtEmpty, ArtLoader, PageHead } from '../art.jsx';
 import { api, getToken } from '../api.js';
 import { useConfirm, useToast } from '../ui.jsx';
 
-const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const fmtBytes = n => { const x = Number(n); if (!Number.isFinite(x) || x < 0) return '—'; return x < 1024 ? x + ' B' : x < 1048576 ? (x / 1024).toFixed(0) + ' KB' : (x / 1048576).toFixed(1) + ' MB'; };
 const fmtDate = s => {
   const d = new Date(s);
-  return isNaN(d.getTime()) ? String(s || '').slice(0, 10) : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 const freshWizard = () => ({
@@ -25,6 +25,7 @@ export default function Books() {
   const [groups, setGroups] = useState([]);
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [subjectCards, setSubjectCards] = useState(null);
   const [w, setW] = useState(freshWizard);
   const [preview, setPreview] = useState(null);
@@ -34,14 +35,22 @@ export default function Books() {
   const replaceId = useRef(null);
   const fileRef = useRef(null);
 
+  const [tab, setTab] = useState('class'); // class | history
+  const [openClassId, setOpenClassId] = useState(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyClass, setHistoryClass] = useState('all');
+
   const load = async () => {
+    setLoadErr('');
     const [c, g, b] = await Promise.all([api('/classes'), api('/class-subjects'), api('/books')]);
-    setClasses(c); setGroups(g); setBooks(b);
+    setClasses(Array.isArray(c) ? c : []);
+    setGroups(Array.isArray(g) ? g : []);
+    setBooks(Array.isArray(b) ? b : []);
   };
 
   useEffect(() => {
-    load().catch(x => toast(x.message)).finally(() => setLoading(false));
-  }, [toast]);
+    load().catch(x => setLoadErr(x.message || 'Could not load books.')).finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview.url);
@@ -108,7 +117,6 @@ export default function Books() {
     };
     setUpload({ busy: true, progress: 0, ok: null, msg: 'Preparing upload...' });
     try {
-      // Prefer direct-to-R2 upload (avoids Vercel body limits). Falls back to multipart for local dev.
       let direct = null;
       try {
         const presign = await api('/books/upload-url', {
@@ -159,7 +167,6 @@ export default function Books() {
     const err = fileError(file);
     if (err) return toast(err);
     try {
-      // Prefer direct-to-R2 replace. Falls back to multipart for local dev.
       let direct = null;
       try {
         const presign = await api('/books/' + replaceId.current + '/replace-upload-url', {
@@ -175,7 +182,6 @@ export default function Books() {
         await xhrRequest({ method: direct.method || 'PUT', url: direct.uploadUrl, headers: direct.headers || { 'Content-Type': file.type || 'application/pdf' }, body: file });
         await api('/books/' + replaceId.current + '/replace-finalize', { method: 'POST', body: { key: direct.key, fileName: file.name } });
       } else {
-        // Local/multipart fallback
         const fd = new FormData();
         fd.append('file', file);
         const r = await fetch('/api/books/' + replaceId.current, { method: 'PUT', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
@@ -193,14 +199,29 @@ export default function Books() {
     catch (x) { toast(x.message); }
   };
 
-  /* Group books: class -> subject -> books */
-  const grouped = new Map();
+  // Derived data (no extra API calls)
+  const countsByClass = new Map();
   for (const b of books) {
-    if (!grouped.has(b.class_id)) grouped.set(b.class_id, { name: b.class_name, subjects: new Map() });
-    const subj = grouped.get(b.class_id).subjects;
-    if (!subj.has(b.subject_id)) subj.set(b.subject_id, { name: b.subject_name, books: [] });
-    subj.get(b.subject_id).books.push(b);
+    if (b.class_id == null) continue;
+    countsByClass.set(String(b.class_id), (countsByClass.get(String(b.class_id)) || 0) + 1);
   }
+  const classCards = classes.map(c => ({ ...c, bookCount: countsByClass.get(String(c.id)) || 0 }));
+
+  const selectedClass = classes.find(c => String(c.id) === String(openClassId));
+  const booksInClass = books
+    .filter(b => String(b.class_id) === String(openClassId))
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+  const historyBooks = books
+    .filter(b => {
+      const q = historySearch.toLowerCase().trim();
+      const matchQ = !q || String(b.title || '').toLowerCase().includes(q) || String(b.subject_name || '').toLowerCase().includes(q) || String(b.class_name || '').toLowerCase().includes(q);
+      const matchClass = historyClass === 'all' || (historyClass === 'unassigned' ? b.class_id == null : String(b.class_id) === String(historyClass));
+      return matchQ && matchClass;
+    })
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+  const classChoices = classes;
 
   const cls = classes.find(c => String(c.id) === String(w.classId));
   const subjectName = groups.find(g => String(g.id) === String(w.classId))?.subjects
@@ -223,17 +244,16 @@ export default function Books() {
 
   let screen = null;
   if (w.step === 1) {
-    const choices = classes;
     screen = (
       <>
         <div className="mm-step-grid">
-          {choices.map(c => (
+          {classChoices.map(c => (
             <button type="button" key={c.id} className={'mm-choice' + (String(w.classId) === String(c.id) ? ' on' : '')} onClick={() => pickClass(c.id)}>
               <b>{c.name}</b><small>{c.subject_count || 0} subjects</small>
             </button>
           ))}
         </div>
-        {!choices.length && (
+        {!classChoices.length && (
           <div className="mm-empty-state">
             <ArtEmpty text="No classes or subjects yet. Add them first." />
             <button type="button" className="btn" onClick={() => navigate('/master')}>Open Classes &amp; Subjects</button>
@@ -242,7 +262,7 @@ export default function Books() {
       </>
     );
   } else if (w.step === 2) {
-    screen = subjectCards === null ? <ArtLoader text="Loading subjects…" /> : subjectCards.length ? (
+    screen = subjectCards === null ? <ArtLoader text="Loading subjects..." /> : subjectCards.length ? (
       <div className="subject-cards" role="radiogroup" aria-label="Subjects in this class">
         {subjectCards.map(s => (
           <SubjectCard key={s.subjectId} s={s} selected={String(w.subjectId) === String(s.subjectId)}
@@ -275,11 +295,33 @@ export default function Books() {
     );
   }
 
+  const BookRow = ({ b, showClass }) => (
+    <div className="mm-bookrow" role="row">
+      <div className="mm-bookname" role="cell">
+        <div className="mm-pdficon" aria-hidden="true">PDF</div>
+        <div style={{ minWidth: 0 }}>
+          <b title={b.title}>{b.title}</b>
+          <small>{b.subject_name || 'Unassigned subject'}</small>
+        </div>
+      </div>
+      <div role="cell">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</div>
+      <div role="cell">{fmtBytes(b.file_size)}</div>
+      <div role="cell">{fmtDate(b.created_at)}</div>
+      <div className="mm-row-actions" role="cell">
+        <button type="button" className="btn ghost" onClick={() => viewBook(b.id)}>View PDF</button>
+        <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
+        <button type="button" className="btn ghost danger" onClick={() => deleteBook(b.id)}>Delete</button>
+      </div>
+    </div>
+  );
+
   return (
     <Shell active="books">
       <div className="mm-wrap">
         <PageHead title="Book Repository" sub="Upload, review and manage books for your classes." />
-        {loading ? <ArtLoader text="Preparing your list…" /> : (
+        {loading ? <ArtLoader text="Loading books..." /> : loadErr ? (
+          <div className="card"><div className="mm-empty-state"><p role="alert">{loadErr}</p><button type="button" className="btn" onClick={() => { setLoading(true); load().catch(x=>setLoadErr(x.message||'Could not load books.')).finally(()=>setLoading(false)); }}>Try again</button></div></div>
+        ) : (
           <>
             <div className="mm-book-layout">
               <section className="card mm-wizard-card">
@@ -299,35 +341,64 @@ export default function Books() {
               <section className="card mm-booklist-card">
                 <div className="band band--thin mm-card-band" aria-hidden="true" />
                 <h3>Uploaded books</h3>
-                <p className="sub">Books saved for your school.</p>
-                <div>
-                  {!grouped.size ? <div className="mm-empty-state"><ArtEmpty text="No books uploaded yet." /></div> : [...grouped.entries()].map(([cid, grp]) => (
-                    <div className="mm-block" key={cid}>
-                      <div className="mm-block-head"><div><b>{grp.name}</b><span className="mm-count">{[...grp.subjects.values()].reduce((n, s) => n + s.books.length, 0)} books</span></div></div>
-                      <div className="band band--divider mm-block-band" aria-hidden="true" />
-                      <div className="link-grid" style={{ padding: 14 }}>
-                        {[...grp.subjects.values()].flatMap(s => s.books.map(b => (
-                          <article className="class-card book-card" key={b.id}>
-                            <div className="band band--thin" aria-hidden="true" />
-                            <div className="class-card-head">
-                              <h3>{b.title}</h3>
-                              <p className="sub">{grp.name} · {s.name}</p>
-                            </div>
-                            <dl className="class-details">
-                              <div className="class-detail"><dt>Uploaded on</dt><dd>{fmtDate(b.created_at)}</dd></div>
-                              <div className="class-detail"><dt>File size</dt><dd>{fmtBytes(b.file_size)}</dd></div>
-                            </dl>
-                            <div className="class-card-foot">
-                              <button type="button" className="btn" onClick={() => viewBook(b.id)}>View PDF</button>
-                              <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
-                              <button type="button" className="btn ghost danger" onClick={() => deleteBook(b.id)}>Delete</button>
-                            </div>
-                          </article>
-                        )))}
-                      </div>
-                    </div>
-                  ))}
+                <p className="sub">Browse by class or view full upload history.</p>
+
+                <div className="mm-tabbar" role="tablist" aria-label="Book views">
+                  <button type="button" role="tab" aria-selected={tab === 'class'} className="mm-tabbtn" onClick={() => setTab('class')}>Class-wise Books</button>
+                  <button type="button" role="tab" aria-selected={tab === 'history'} className="mm-tabbtn" onClick={() => setTab('history')}>Upload History</button>
                 </div>
+
+                {tab === 'class' ? (
+                  openClassId == null ? (
+                    classCards.length ? (
+                      <div className="mm-class-grid">
+                        {classCards.map(c => (
+                          <button type="button" key={c.id} className="mm-class-tile" onClick={() => setOpenClassId(c.id)}>
+                            <b>{c.name}</b>
+                            <small>{c.bookCount} book{c.bookCount === 1 ? '' : 's'}</small>
+                          </button>
+                        ))}
+                      </div>
+                    ) : <div className="mm-empty-state"><ArtEmpty text="No classes found yet. Add classes from Master Management." /></div>
+                  ) : (
+                    <div>
+                      <button type="button" className="mm-backlink" onClick={() => setOpenClassId(null)}>← Back to Classes</button>
+                      <div style={{ display:'flex', justifyContent:'space-between', gap:10, alignItems:'baseline', marginBottom:10, flexWrap:'wrap' }}>
+                        <div>
+                          <b style={{ color:'var(--bark)', fontSize:16 }}>{selectedClass?.name || 'Class'}</b>
+                          <span className="sub" style={{ marginLeft:10 }}>{booksInClass.length} book{booksInClass.length === 1 ? '' : 's'}</span>
+                        </div>
+                      </div>
+                      {booksInClass.length ? (
+                        <div className="mm-bookrows" role="table" aria-label={`${selectedClass?.name || 'Class'} books`}>
+                          <div className="mm-bookrow mm-bookrow-head" role="row">
+                            <div role="columnheader">Book</div><div role="columnheader">Subject</div><div role="columnheader">File size</div><div role="columnheader">Uploaded</div><div role="columnheader">Actions</div>
+                          </div>
+                          {booksInClass.map(b => <BookRow key={b.id} b={b} showClass={false} />)}
+                        </div>
+                      ) : <div className="mm-empty-state"><ArtEmpty text={`No books uploaded for ${selectedClass?.name || 'this class'} yet.`} /></div>}
+                    </div>
+                  )
+                ) : (
+                  <div>
+                    <div className="mm-history-tools">
+                      <input type="search" placeholder="Search book or subject" aria-label="Search books" value={historySearch} onChange={e => setHistorySearch(e.target.value)} />
+                      <select aria-label="Filter by class" value={historyClass} onChange={e => setHistoryClass(e.target.value)}>
+                        <option value="all">All classes</option>
+                        {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        {books.some(b => b.class_id == null) ? <option value="unassigned">Unassigned</option> : null}
+                      </select>
+                    </div>
+                    {books.length === 0 ? <div className="mm-empty-state"><ArtEmpty text="No books uploaded yet." /></div> : historyBooks.length ? (
+                      <div className="mm-bookrows" role="table" aria-label="Upload history">
+                        <div className="mm-bookrow mm-bookrow-head" role="row">
+                          <div role="columnheader">Book</div><div role="columnheader">Class</div><div role="columnheader">File size</div><div role="columnheader">Uploaded</div><div role="columnheader">Actions</div>
+                        </div>
+                        {historyBooks.map(b => <BookRow key={b.id} b={b} showClass={true} />)}
+                      </div>
+                    ) : <div className="mm-empty-state"><p className="sub">No books match your search/filter.</p></div>}
+                  </div>
+                )}
               </section>
             </div>
             <input ref={replaceRef} type="file" accept="application/pdf,.pdf" hidden
@@ -336,7 +407,6 @@ export default function Books() {
         )}
       </div>
 
-      {/* Review + upload modal */}
       {preview && (
         <div className="modal-wrap" onClick={e => e.target === e.currentTarget && !upload?.busy && closePreview()}>
           <div className="modal mm-preview" role="dialog" aria-modal="true" aria-labelledby="mm-preview-title">
@@ -376,7 +446,6 @@ export default function Books() {
         </div>
       )}
 
-      {/* PDF viewer modal */}
       {pdfView && (
         <div className="modal-wrap" onClick={e => e.target === e.currentTarget && setPdfView(null)}>
           <div className="modal mm-preview" role="dialog" aria-modal="true" aria-labelledby="mm-view-title">

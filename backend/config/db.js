@@ -42,7 +42,10 @@ async function connect() {
       process.on('SIGTERM', stop);
     }
 
-    await mongoose.connect(uri);
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+    });
     console.log('MongoDB connected:', uri.replace(/\/\/[^@/]+@/, '//***@'));
     cached.conn = { uri, mem };
     return cached.conn;
