@@ -21,6 +21,7 @@ export default function Classrooms() {
   const [list, setList] = useState(null);
   const [meta, setMeta] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     api('/classrooms').then(setList).catch(x => toast(x.message));
@@ -67,19 +68,32 @@ export default function Classrooms() {
     }
   };
 
+  const q = search.toLowerCase().trim();
+  const filtered = (list || []).filter(c => {
+    if (!q) return true;
+    const hay = [c.class_no, c.subject, c.module, c.language, c.presenter, c.status, statusLabel(c.status), presenterName(meta, c.presenter)]
+      .map(v => String(v || '').toLowerCase());
+    return hay.some(v => v.includes(q));
+  });
+
   return (
     <Shell active="classes">
       <PageHead title="Recent Classes" sub="Real classrooms saved for this school — replay, duplicate or delete them." />
-      <p style={{ margin: '0 0 16px' }}>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 16px' }}>
         <a className="btn" href="#/classes/new/1">Create new classroom</a>
-      </p>
+        <input type="search" placeholder="Search class, subject, chapter, status" aria-label="Search classes" value={search} onChange={e => setSearch(e.target.value)} style={{ maxWidth: 320 }} />
+        {search ? <button type="button" className="btn ghost" onClick={() => setSearch('')}>Clear</button> : null}
+        {Array.isArray(list) ? <span className="sub">{filtered.length} result{filtered.length === 1 ? '' : 's'}</span> : null}
+      </div>
       <div className="class-history">
         {list === null ? <p className="sub">Loading classes…</p> : !list.length ? (
           <div className="class-empty">
             <svg className="art" viewBox="0 0 80 64" aria-hidden="true"><use href="#w-hut" /></svg>
             <p>No classrooms yet. Create your first class to see it here with real details.</p>
           </div>
-        ) : list.map(c => {
+        ) : !filtered.length ? (
+          <div className="class-empty"><p>No classes found matching your search.</p></div>
+        ) : filtered.map(c => {
           const tc = Array.isArray(c.topic_ids) ? c.topic_ids.length : null;
           const details = [
             ['Chapter', c.module || '—'],

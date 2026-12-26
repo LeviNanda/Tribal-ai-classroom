@@ -389,12 +389,14 @@ export default function Books() {
                 ) : (
                   <div>
                     <div className="mm-history-tools">
-                      <input type="search" placeholder="Search book or subject" aria-label="Search books" value={historySearch} onChange={e => setHistorySearch(e.target.value)} />
+                      <input type="search" placeholder="Search book, subject or class" aria-label="Search books" value={historySearch} onChange={e => setHistorySearch(e.target.value)} />
                       <select aria-label="Filter by class" value={historyClass} onChange={e => setHistoryClass(e.target.value)}>
                         <option value="all">All classes</option>
                         {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         {books.some(b => b.class_id == null) ? <option value="unassigned">Unassigned</option> : null}
                       </select>
+                      {(historySearch || historyClass !== 'all') ? <button type="button" className="btn ghost" onClick={() => { setHistorySearch(''); setHistoryClass('all'); }}>Clear</button> : null}
+                      <span className="sub" style={{ marginLeft: 'auto' }}>{historyBooks.length} result{historyBooks.length === 1 ? '' : 's'}</span>
                     </div>
                     {books.length === 0 ? <div className="mm-empty-state"><ArtEmpty text="No books uploaded yet." /></div> : historyBooks.length ? (
                       <div className="mm-bookrows" role="table" aria-label="Upload history">
@@ -403,7 +405,7 @@ export default function Books() {
                         </div>
                         {historyBooks.map(b => <BookRow key={b.id} b={b} showClass={true} />)}
                       </div>
-                    ) : <div className="mm-empty-state"><p className="sub">No books match your search/filter.</p></div>}
+                    ) : <div className="mm-empty-state"><p className="sub">No books found matching your search.</p></div>}
                   </div>
                 )}
               </section>

@@ -412,7 +412,11 @@ export default function Master() {
   const openHistory = () => { setHistory({ rows: null, filter: '' }); loadHistory(''); };
 
   const term = search.toLowerCase().trim();
-  const shownGroups = groups.filter(g => g.name.toLowerCase().includes(term));
+  const shownGroups = groups.filter(g => {
+    if (!term) return true;
+    if (g.name.toLowerCase().includes(term)) return true;
+    return (g.subjects || []).some(s => String(s.name || '').toLowerCase().includes(term));
+  });
   const totalSubjects = groups.reduce((n, g) => n + g.subjects.length, 0);
 
   /* View all subjects: derived list for the open class. */

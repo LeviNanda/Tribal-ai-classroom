@@ -450,17 +450,17 @@ svg.art.logo{height:26px;width:auto;flex:none;color:var(--side-ink);margin:0}
 .mm-drop b{display:block;color:var(--bark)}
 .mm-file-info{margin-top:8px;font-size:13px;color:var(--mute)}
 .mm-wizard-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
-.mm-preview-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
-.mm-summary-card{background:var(--sand);border-radius:9px;padding:10px 12px}
+.mm-preview-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}
+.mm-summary-card{background:var(--sand);border-radius:9px;padding:8px 10px;min-width:0}
 .mm-summary-card dt{font-size:11px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--mute)}
-.mm-summary-card dd{margin:2px 0 0;font-size:14px;font-weight:600;color:var(--bark);overflow-wrap:anywhere}
-.mm-preview{width:min(960px,100%);max-height:92vh;overflow:auto}
-.mm-preview-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 6px}
+.mm-summary-card dd{margin:2px 0 0;font-size:13px;font-weight:600;color:var(--bark);overflow-wrap:anywhere}
+.mm-preview{width:min(960px,100%);max-height:92vh;overflow:hidden;display:flex;flex-direction:column}
+.mm-preview-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 6px;flex:0 0 auto}
 .mm-preview-head h3{margin:0;color:var(--bark)}
 .mm-x{border:0;background:transparent;font-size:24px;color:var(--mute);cursor:pointer;line-height:1}
-.mm-preview-body{padding:0 20px 18px}
-.mm-pdf{width:100%;height:min(48vh,460px);border:1px solid var(--line);border-radius:8px;background:#fff}
-.mm-preview-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+.mm-preview-body{padding:0 20px 14px;overflow:auto;flex:1 1 auto;min-height:0}
+.mm-pdf{width:100%;height:clamp(200px,32vh,300px);border:1px solid var(--line);border-radius:8px;background:#fff;display:block}
+.mm-preview-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;padding-top:10px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--paper);border-top:1px solid #f0e3d3}
 .mm-progress{height:10px;background:var(--sand);border-radius:99px;overflow:hidden;margin-top:12px}
 .mm-progress i{display:block;height:100%;width:0;background:var(--clay);transition:width .15s}
 .mm-upload-msg{margin:8px 0 0;font-size:13px;color:var(--mute)}
