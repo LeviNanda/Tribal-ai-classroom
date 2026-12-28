@@ -77,7 +77,7 @@ function httpRaw(name) {
 }
 
 /* ---------- Gemini: answers classroom questions from the current lesson only ---------- */
-const useGemini = process.env.AI_PROVIDER === 'gemini' && !!process.env.GEMINI_API_KEY;
+const useGemini = !!(process.env.GEMINI_API_KEY || '').trim();
 
 async function geminiAnswer({ question, lesson, language }) {
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -90,7 +90,7 @@ Lesson text: ${lesson?.content || ''}
 Student question: ${String(question || '').slice(0, 500)}`;
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY.trim() },
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
     signal: AbortSignal.timeout(TIMEOUT_MS)
   });
@@ -111,6 +111,7 @@ for (const name of FUNCTIONS) {
 }
 
 provider.status = () => useGemini ? { provider: 'gemini', available: true, baseUrl: null, note: 'Only question answering uses Gemini.' } : ({
+  hasGeminiKey: false,
   provider: useHttp ? 'http' : 'stub',
   available: useHttp,
   baseUrl: useHttp ? process.env.AI_BASE_URL : null,
