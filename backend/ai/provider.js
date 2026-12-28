@@ -76,6 +76,37 @@ function httpRaw(name) {
   };
 }
 
+function pcmToWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
+  const blockAlign = channels * bitsPerSample / 8;
+  const byteRate = sampleRate * blockAlign;
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16); // PCM fmt chunk size
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function parsePcmRate(mimeType) {
+  const m = String(mimeType || '').match(/rate=(d+)/i);
+  return m ? Number(m[1]) : 24000;
+}
+
+function isPcmMime(mimeType) {
+  const m = String(mimeType || '').toLowerCase();
+  return m.includes('audio/l16') || m.includes('codec=pcm') || m.includes('audio/pcm');
+}
+
 /* ---------- Gemini: answers classroom questions from the current lesson only ---------- */
 const useGemini = !!(process.env.GEMINI_API_KEY || '').trim();
 
@@ -101,14 +132,65 @@ Student question: ${String(question || '').slice(0, 500)}`;
   return { text, audioUrl: null };
 }
 
+async function geminiTts({ text, language, presenter }) {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key) throw Object.assign(new Error('Speech service is not configured.'), { status: 503 });
+  const lang = String(language || 'English').trim();
+  if (/santali/i.test(lang)) throw Object.assign(new Error('Santali voice is not available yet.'), { status: 400 });
+
+  const cleanText = String(text || '').replace(/s+/g, ' ').trim();
+  if (!cleanText) throw Object.assign(new Error('Text is required.'), { status: 400 });
+  if (cleanText.length > 4000) throw Object.assign(new Error('Text is too long for speech.'), { status: 400 });
+
+  const gender = String(presenter || 'female').toLowerCase() === 'male' ? 'male' : 'female';
+  const voiceName = gender === 'male' ? 'Puck' : 'Kore';
+  const model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
+  const prompt = `Speak the following in ${lang} as a warm, clear, unhurried Indian school teacher. Read only the text.\n\n${cleanText}`;
+
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName } }
+        }
+      }
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS)
+  });
+
+  if (!r.ok) {
+    let detail = '';
+    try { const j = await r.json(); detail = j?.error?.message || ''; } catch {}
+    if (r.status === 429) throw Object.assign(new Error('Speech quota reached. Please try again in a moment.'), { status: 429 });
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error('Speech service is not available.'), { status: 503 });
+    throw new Error(detail || `Gemini TTS failed: ${r.status}`);
+  }
+
+  const data = await r.json();
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  const inline = parts.map(p => p.inlineData).find(Boolean);
+  if (!inline?.data) throw new Error('Gemini returned no audio');
+  const mimeType = inline.mimeType || 'audio/wav';
+  const buf = Buffer.from(inline.data, 'base64');
+  const wav = isPcmMime(mimeType) ? pcmToWav(buf, parsePcmRate(mimeType), 1, 16) : buf;
+  return { audio: wav, mimeType: 'audio/wav', voiceName, model };
+}
+
 const FUNCTIONS = ['narrate', 'answer', 'transcribe', 'translate', 'evaluateAnswer', 'indexBook', 'generateLesson', 'tts', 'searchContent'];
 const useHttp = process.env.AI_PROVIDER === 'http' && !!process.env.AI_BASE_URL;
 
 const provider = {};
 for (const name of FUNCTIONS) {
-  const raw = useGemini && name === 'answer' ? geminiAnswer : useHttp ? httpRaw(name) : stubRaw[name];
+  const raw = useGemini && name === 'answer'
+    ? geminiAnswer
+    : (useGemini && name === 'tts' ? geminiTts : (useHttp ? httpRaw(name) : stubRaw[name]));
   provider[name] = args => logged(name, raw, args);
 }
+provider.generateSpeech = (args) => logged('tts', useGemini ? geminiTts : (useHttp ? httpRaw('tts') : stubRaw.tts), args);
 
 provider.status = () => useGemini ? { provider: 'gemini', available: true, baseUrl: null, note: 'Only question answering uses Gemini.' } : ({
   hasGeminiKey: false,

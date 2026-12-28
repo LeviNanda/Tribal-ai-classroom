@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Shell from '../components/Shell.jsx';
 import SubjectCard from '../components/SubjectCard.jsx';
 import { GLYPH, Icon, presenterMedia, presenterName } from '../art.jsx';
-import { api } from '../api.js';
+import { api, getToken } from '../api.js';
 import { useToast } from '../ui.jsx';
 import { clearWiz, firstMissingStep, loadWiz, saveWiz } from '../wizardStore.js';
 
 const STEPS = ['Pick Class', 'Pick Subject', 'Pick Chapter', 'Pick Topic(s)', 'Choose Teaching Language', 'Choose AI Presenter', 'Review & Start'];
+
 
 export default function Wizard() {
   const { step } = useParams();
@@ -24,6 +25,21 @@ export default function Wizard() {
   const [chapterSearch, setChapterSearch] = useState('');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
+  const [previewId, setPreviewId] = useState(null);
+  const [previewState, setPreviewState] = useState('idle'); // idle | loading | playing | paused
+  const previewAudioRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  const stopPreview = () => {
+    const a = previewAudioRef.current;
+    if (a) { a.pause(); a.currentTime = 0; }
+    if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+    setPreviewState('idle');
+    setPreviewId(null);
+  };
+
+  useEffect(() => () => { stopPreview(); }, []);
 
   const setW = patch => {
     setWiz(w => {
@@ -108,14 +124,63 @@ export default function Wizard() {
     setW({ topicIds: wiz.topicIds.includes(id) ? wiz.topicIds.filter(x => x !== id) : [...new Set([...wiz.topicIds, id])] });
   };
 
-  const previewVoice = (id) => {
-    if (!('speechSynthesis' in window)) return toast('Voice preview is not supported in this browser');
-    const name = presenterName(meta, id), lang = wiz.language || 'English';
-    speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(`Hello students! I am your ${name}. Let us learn together in ${lang}.`);
-    utt.lang = 'en-IN'; utt.rate = 0.98;
-    speechSynthesis.speak(utt);
-    toast('Playing voice preview');
+  const previewVoice = async (id) => {
+    const lang = wiz.language || 'English';
+    if (/santali/i.test(lang)) return toast('Santali voice is not available yet.');
+    const a = previewAudioRef.current;
+
+    // toggle pause/resume for same presenter
+    if (previewId === id && a) {
+      if (previewState === 'playing') { a.pause(); setPreviewState('paused'); return; }
+      if (previewState === 'paused') {
+        try { await a.play(); setPreviewState('playing'); } catch (e) { if (e?.name === 'NotAllowedError') toast('Tap play to allow audio in this browser.'); }
+        return;
+      }
+    }
+
+    stopPreview();
+    const name = presenterName(meta, id);
+    const text = `Hello students! I am your ${name}. Let us learn together in ${lang}.`;
+    setPreviewId(id);
+    setPreviewState('loading');
+    try {
+      const r = await fetch('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({ text, language: lang, presenter: id })
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.error || 'Speech failed.');
+      }
+      const ct = r.headers.get('content-type') || '';
+      let url;
+      if (ct.includes('application/json')) {
+        const data = await r.json();
+        url = data.audioUrl;
+      } else {
+        const blob = await r.blob();
+        url = URL.createObjectURL(blob);
+      }
+      if (!url) throw new Error('Speech failed.');
+      const audio = previewAudioRef.current || new Audio();
+      previewAudioRef.current = audio;
+      previewUrlRef.current = url;
+      audio.src = url;
+      audio.onended = () => { setPreviewState('idle'); setPreviewId(null); };
+      audio.onerror = () => { setPreviewState('idle'); setPreviewId(null); };
+      setPreviewState('playing');
+      try {
+        await audio.play();
+      } catch (e) {
+        setPreviewState('paused');
+        if (e?.name === 'NotAllowedError') toast('Tap play to allow audio in this browser.');
+      }
+    } catch (e) {
+      setPreviewState('idle');
+      setPreviewId(null);
+      toast(e.message || 'Speech unavailable.');
+    }
   };
 
   const save = async (now) => {
@@ -309,9 +374,14 @@ export default function Wizard() {
                   <span className="presenter-name">{p.name}</span>
                   <span className="sel-label">{sel ? 'Selected' : 'Choose presenter'}</span>
                 </button>
-                <button type="button" className="voice-btn" onClick={() => previewVoice(p.id)}>
-                  <Icon id="speaker" /><span>Voice preview</span>
-                </button>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button type="button" className="voice-btn" onClick={() => previewVoice(p.id)}>
+                    <Icon id="speaker" /><span>{previewId === p.id && previewState === 'loading' ? 'Loading...' : (previewId === p.id && previewState === 'playing' ? 'Pause preview' : (previewId === p.id && previewState === 'paused' ? 'Resume preview' : 'Voice preview'))}</span>
+                  </button>
+                  {previewId === p.id && (previewState === 'playing' || previewState === 'paused') ? (
+                    <button type="button" className="voice-btn" onClick={stopPreview}><span>Stop</span></button>
+                  ) : null}
+                </div>
               </div>
             );
           })}

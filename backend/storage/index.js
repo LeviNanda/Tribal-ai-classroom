@@ -275,6 +275,40 @@ const api = {
     const key = `covers/school-${schoolId}/${crypto.randomUUID()}.${ext}`;
     return r2SignedPut({ key, contentType: String(contentType).toLowerCase(), contentLength: Number(size) || undefined });
   },
+
+  // Audio (TTS cache)
+  audioKey: (hash) => `audio/${safeKey(hash)}.wav`,
+  saveAudio: async (key, buf) => {
+    const k = normalizeStoredKey(key);
+    if (mode !== 'r2') {
+      const p = path.join(localDir, safeKey(path.basename(k)));
+      fs.writeFileSync(p, buf);
+      return safeKey(path.basename(k));
+    }
+    await r2Put(k, buf, 'audio/wav');
+    return k;
+  },
+  readAudio: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (mode === 'r2') return r2GetStream(k.includes('/') ? k : `audio/${k}`);
+    return fs.createReadStream(localKeyPath(k));
+  },
+  signedAudioUrl: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (mode !== 'r2') return null;
+    return r2SignedGet(k.includes('/') ? k : `audio/${k}`, { contentType: 'audio/wav' });
+  },
+  audioExists: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (!k) return false;
+    if (mode === 'r2') return !!(await r2Head(k.includes('/') ? k : `audio/${k}`));
+    return fs.existsSync(localKeyPath(k));
+  },
+  audioHead: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (mode === 'r2') return r2Head(k.includes('/') ? k : `audio/${k}`);
+    try { const st = fs.statSync(localKeyPath(k)); return { ContentLength: st.size }; } catch (e) { return null; }
+  },
 };
 
 module.exports = api;

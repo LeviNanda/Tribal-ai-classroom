@@ -1,8 +1,10 @@
 const express = require('express');
+const crypto = require('crypto');
 const {
   School, User, Module, Lesson, Question, Classroom, Session, Interaction, Attempt, Subject, Class, ClassSubject
 } = require('../models');
 const ai = require('../ai/provider');
+const storage = require('../storage');
 const { auth, teacherOnly } = require('../middleware/auth');
 const { h, classNoFromName } = require('../lib/helpers');
 
@@ -37,6 +39,40 @@ router.get('/meta', auth, h(async (req, res) => {
     presenters: [{ id: 'female', name: 'Female Presenter' }, { id: 'male', name: 'Male Presenter' }],
     subjects: subjects.map(x => x.name)
   });
+}));
+
+/* ---------- Speech (Gemini TTS, cached) ---------- */
+router.post('/speech', auth, h(async (req, res) => {
+  const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim();
+  const language = String(req.body?.language || 'English').trim() || 'English';
+  const presenter = String(req.body?.presenter || 'female').toLowerCase() === 'male' ? 'male' : 'female';
+  if (!text) return res.status(400).json({ error: 'Text is required.' });
+  if (text.length > 4000) return res.status(400).json({ error: 'Text is too long for speech (max 4000 characters).' });
+  if (/santali/i.test(language)) return res.status(400).json({ error: 'Santali voice is not available yet.' });
+
+  const voiceName = presenter === 'male' ? 'Puck' : 'Kore';
+  const model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
+  const hash = crypto.createHash('sha256').update(JSON.stringify({ v: 1, model, text, language, voiceName })).digest('hex').slice(0, 48);
+  const key = storage.audioKey(hash);
+
+  const exists = await storage.audioExists(key);
+  if (!exists) {
+    const out = await ai.generateSpeech({ text, language, presenter });
+    if (!out || !out.audio) throw Object.assign(new Error('Speech service is unavailable right now.'), { status: 503 });
+    await storage.saveAudio(key, Buffer.isBuffer(out.audio) ? out.audio : Buffer.from(out.audio));
+  }
+
+  if (storage.isR2()) {
+    const url = await storage.signedAudioUrl(key);
+    if (url) return res.json({ ok: true, audioUrl: url, cached: exists });
+  }
+
+  const head = await storage.audioHead(key);
+  const stream = await storage.readAudio(key);
+  res.setHeader('Content-Type', 'audio/wav');
+  if (head?.ContentLength) res.setHeader('Content-Length', head.ContentLength);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  return stream.pipe(res);
 }));
 
 /* ---------- Dashboard (teacher and student variants) ---------- */

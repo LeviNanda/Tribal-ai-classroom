@@ -4,8 +4,9 @@ import Shell from '../components/Shell.jsx';
 import Presenter from '../components/Presenter.jsx';
 import Smartboard from '../components/Smartboard.jsx';
 import { Icon } from '../art.jsx';
-import { api, getUser } from '../api.js';
+import { api, getToken, getUser } from '../api.js';
 import { useConfirm, useToast } from '../ui.jsx';
+
 
 export default function Live() {
   const { id } = useParams();
@@ -25,6 +26,8 @@ export default function Live() {
   const [speed, setSpeed] = useState(1);
   const [questions, setQuestions] = useState([]);
   const [boardOpen, setBoardOpen] = useState(false);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
 
   useEffect(() => {
     api('/classrooms/' + id).then(setD).catch(x => toast(x.message));
@@ -33,35 +36,79 @@ export default function Live() {
 
   const loadQuestions = () => api('/classrooms/' + id + '/questions').then(setQuestions).catch(() => {});
   useEffect(() => { loadQuestions(); }, [id]);
+  useEffect(() => () => { stopAudio(); }, []);
 
-  const speak = (n) => {
-    if (!n) return;
-    const done = () => setSpeaking(false);
-    if (n.audioUrl) {
-      const a = new Audio(n.audioUrl);
-      a.playbackRate = speed;
-      a.onended = done; a.onerror = done;
-      setSpeaking(true);
-      a.play().catch(done);
-      return;
+  const stopAudio = () => {
+    const a = audioRef.current;
+    if (a) { a.pause(); a.currentTime = 0; }
+    if (audioUrlRef.current && audioUrlRef.current.startsWith('blob:')) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = null;
+    setSpeaking(false);
+  };
+
+  const playUrl = async (url) => {
+    stopAudio();
+    const a = audioRef.current || new Audio();
+    audioRef.current = a;
+    audioUrlRef.current = url;
+    a.src = url;
+    a.playbackRate = speed;
+    a.onended = () => setSpeaking(false);
+    a.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    try {
+      await a.play();
+    } catch (e) {
+      setSpeaking(false);
+      if (e?.name === 'NotAllowedError') toast('Tap play to allow audio in this browser.');
     }
-    if (window.speechSynthesis) {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(n.text);
-      u.lang = 'hi-IN';
-      u.rate = speed;
-      u.onend = done; u.onerror = done;
-      setSpeaking(true);
-      speechSynthesis.speak(u);
+  };
+
+  const speak = async (n) => {
+    if (!n?.text) return;
+    const language = d?.classroom?.language || 'English';
+    if (/santali/i.test(language)) return; // skip Santali for now
+    const presenter = d?.classroom?.presenter || 'female';
+    try {
+      const r = await fetch('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({ text: n.text, language, presenter })
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.error || 'Speech failed.');
+      }
+      const ct = r.headers.get('content-type') || '';
+      let url;
+      if (ct.includes('application/json')) {
+        const data = await r.json();
+        url = data.audioUrl;
+      } else {
+        const blob = await r.blob();
+        url = URL.createObjectURL(blob);
+      }
+      if (!url) throw new Error('Speech failed.');
+      await playUrl(url);
+    } catch (e) {
+      setSpeaking(false);
+      toast(e.message || 'Speech unavailable.');
     }
   };
 
   const ctl = async (action, value) => {
     try {
+      if (action === 'pause') {
+        const a = audioRef.current;
+        if (a && !a.paused) { a.pause(); setSpeaking(false); }
+        else if (a && a.paused && a.src) { try { await a.play(); setSpeaking(true); } catch { /* autoplay blocked */ } }
+        else { stopAudio(); }
+      }
       const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
       setD(r);
-      if (action === 'pause') { window.speechSynthesis?.cancel(); setSpeaking(false); }
-      speak(r.narration);
+      if (action === 'pause') return;
+      if (action === 'slower' || action === 'faster') { if (audioRef.current) audioRef.current.playbackRate = r.session?.speed || speed; }
+      await speak(r.narration);
     } catch (x) { toast(x.message || 'Failed'); }
   };
 
@@ -145,6 +192,7 @@ export default function Live() {
               <>
                 <button className="btn ghost" onClick={() => ctl('previous')}>Previous</button>
                 <button className="btn ghost" onClick={() => ctl(s.paused ? 'resume' : 'pause')}>{s.paused ? 'Resume' : 'Pause'}</button>
+                <button className="btn ghost" onClick={stopAudio}>Stop</button>
                 <button className="btn ghost" onClick={() => ctl('repeat')}>Repeat</button>
                 <button className="btn ghost" onClick={() => ctl('next')}>Next</button>
                 <select style={{ width: 'auto' }} value={c.language} onChange={e => ctl('language', e.target.value)} aria-label="Teaching language">
@@ -156,7 +204,7 @@ export default function Live() {
             {!s && isTeacher ? (
               <button className="btn" disabled={busy} onClick={start}>{busy ? 'Starting…' : 'Start class'}</button>
             ) : null}
-            <select value={speed} onChange={e => setSpeed(+e.target.value)} style={{ width: 'auto' }} aria-label="Playback speed">
+            <select value={speed} onChange={e => { const v = +e.target.value; setSpeed(v); if (audioRef.current) audioRef.current.playbackRate = v; }} style={{ width: 'auto' }} aria-label="Playback speed">
               {[0.75, 1, 1.25, 1.5].map(v => <option key={v} value={v}>{v}×</option>)}
             </select>
             <button className="btn ghost" onClick={fullscreen}>Fullscreen</button>
