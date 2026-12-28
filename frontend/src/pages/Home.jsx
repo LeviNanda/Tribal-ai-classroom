@@ -39,7 +39,7 @@ export default function Home() {
     <Shell active="home">
       <div className="hero">
         <div>
-          <p className="sub" style={{ margin: '0 0 6px', fontWeight: 700, color: 'rgba(255,247,236,.82)', letterSpacing: '.3px' }}>Tribal AI Classroom</p>
+          <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#ffe8c7', letterSpacing: '.8px', textTransform: 'uppercase' }}>Tribal AI Classroom</p>
           <h2>Welcome to your learning space</h2>
           <p className="sub">{isStudent ? 'Pick up where you left off and keep learning at your own pace.' : "Plan lessons, manage classes, and make learning more interactive today."}</p>
           {isStudent
