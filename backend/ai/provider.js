@@ -76,16 +76,41 @@ function httpRaw(name) {
   };
 }
 
+/* ---------- Gemini: answers classroom questions from the current lesson only ---------- */
+const useGemini = process.env.AI_PROVIDER === 'gemini' && !!process.env.GEMINI_API_KEY;
+
+async function geminiAnswer({ question, lesson, language }) {
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const prompt = `You are a kind school teacher. Answer in ${language || 'English'}, in at most 4 simple sentences.
+Use only the lesson below. If the answer is not in it, say that this lesson does not cover it.
+
+Lesson title: ${lesson?.title || ''}
+Lesson text: ${lesson?.content || ''}
+
+Student question: ${String(question || '').slice(0, 500)}`;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    signal: AbortSignal.timeout(TIMEOUT_MS)
+  });
+  if (!r.ok) throw new Error(`Gemini failed: ${r.status}`);
+  const data = await r.json();
+  const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+  if (!text) throw new Error('Gemini returned no text');
+  return { text, audioUrl: null };
+}
+
 const FUNCTIONS = ['narrate', 'answer', 'transcribe', 'translate', 'evaluateAnswer', 'indexBook', 'generateLesson', 'tts', 'searchContent'];
 const useHttp = process.env.AI_PROVIDER === 'http' && !!process.env.AI_BASE_URL;
 
 const provider = {};
 for (const name of FUNCTIONS) {
-  const raw = useHttp ? httpRaw(name) : stubRaw[name];
+  const raw = useGemini && name === 'answer' ? geminiAnswer : useHttp ? httpRaw(name) : stubRaw[name];
   provider[name] = args => logged(name, raw, args);
 }
 
-provider.status = () => ({
+provider.status = () => useGemini ? { provider: 'gemini', available: true, baseUrl: null, note: 'Only question answering uses Gemini.' } : ({
   provider: useHttp ? 'http' : 'stub',
   available: useHttp,
   baseUrl: useHttp ? process.env.AI_BASE_URL : null,
