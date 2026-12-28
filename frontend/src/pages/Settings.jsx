@@ -4,8 +4,7 @@ import { PageHead, useAnimations } from '../art.jsx';
 import { api } from '../api.js';
 import { useToast } from '../ui.jsx';
 
-const LANGUAGES = ['Santali', 'Ho', 'Mundari', 'Kui', 'Hindi'];
-
+const LANGUAGES = ['English', 'Odia', 'Santali', 'Ho', 'Mundari', 'Kui', 'Hindi'];
 export default function Settings() {
   const toast = useToast();
   const anim = useAnimations();
