@@ -31,7 +31,6 @@ export default function Home() {
       ]
     : [
         [data.totalClasses, 'Total classes'],
-        [data.students, 'Students'],
         [data.completed, 'Completed lessons'],
         [data.upcoming, 'Upcoming sessions']
       ];
@@ -40,8 +39,9 @@ export default function Home() {
     <Shell active="home">
       <div className="hero">
         <div>
-          <h2>Welcome</h2>
-          <p className="sub">{isStudent ? 'Pick up where you left off.' : "Let's make learning more interactive today."}</p>
+          <p className="sub" style={{ margin: '0 0 6px', fontWeight: 700, color: 'rgba(255,247,236,.82)', letterSpacing: '.3px' }}>Tribal AI Classroom</p>
+          <h2>Welcome to your learning space</h2>
+          <p className="sub">{isStudent ? 'Pick up where you left off and keep learning at your own pace.' : "Plan lessons, manage classes, and make learning more interactive today."}</p>
           {isStudent
             ? <a className="btn btn--on-dark" href="#/quiz">Continue learning</a>
             : <a className="btn btn--on-dark" href="#/classes/new/1">Start new classroom</a>}
