@@ -40,7 +40,7 @@ export default function Home() {
     <Shell active="home">
       <div className="hero">
         <div>
-          <h2>Welcome back, {user?.name}</h2>
+          <h2>Welcome</h2>
           <p className="sub">{isStudent ? 'Pick up where you left off.' : "Let's make learning more interactive today."}</p>
           {isStudent
             ? <a className="btn btn--on-dark" href="#/quiz">Continue learning</a>
