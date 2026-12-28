@@ -309,6 +309,55 @@ const api = {
     if (mode === 'r2') return r2Head(k.includes('/') ? k : `audio/${k}`);
     try { const st = fs.statSync(localKeyPath(k)); return { ContentLength: st.size }; } catch (e) { return null; }
   },
+
+  // Lesson Santali audio (teacher-approved)
+  presignLessonAudioUpload: async ({ filename, contentType, size, schoolId, lessonId }) => {
+    if (mode !== 'r2') return null;
+    const name = String(filename || 'audio');
+    const ext = /.mp3$/i.test(name) || String(contentType).toLowerCase() === 'audio/mpeg' ? 'mp3'
+      : (/.wav$/i.test(name) || String(contentType).toLowerCase().includes('wav') ? 'wav' : '');
+    if (!ext) throw Object.assign(new Error('Only WAV or MP3 files are allowed.'), { status: 400 });
+    const ct = ext === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+    const max = 25 * 1024 * 1024;
+    if (Number(size) > max) throw Object.assign(new Error('Audio file is too large (max 25 MB).'), { status: 400 });
+    const key = `lesson-audio/school-${schoolId}/lesson-${lessonId}/${crypto.randomUUID()}.${ext}`;
+    return r2SignedPut({ key, contentType: ct, contentLength: Number(size) || undefined });
+  },
+  saveLessonAudio: async (file, { schoolId, lessonId }) => {
+    const name = String(file?.originalname || 'audio');
+    const ext = /.mp3$/i.test(name) ? 'mp3' : (/.wav$/i.test(name) ? 'wav' : '');
+    if (!ext) throw Object.assign(new Error('Only WAV or MP3 files are allowed.'), { status: 400 });
+    const key = `lesson-audio/school-${schoolId}/lesson-${lessonId}/${crypto.randomUUID()}.${ext}`;
+    if (mode !== 'r2') {
+      // local: file already saved by multer as filename; keep it
+      return file.filename;
+    }
+    const data = await fs.promises.readFile(file.path);
+    await r2Put(key, data, ext === 'mp3' ? 'audio/mpeg' : 'audio/wav');
+    try { fs.unlinkSync(file.path); } catch {}
+    return key;
+  },
+  readLessonAudio: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (mode === 'r2') return r2GetStream(k.includes('/') ? k : `lesson-audio/${k}`);
+    return fs.createReadStream(localKeyPath(k));
+  },
+  signedLessonAudioUrl: async (key, contentType) => {
+    const k = normalizeStoredKey(key);
+    if (mode !== 'r2') return null;
+    return r2SignedGet(k.includes('/') ? k : `lesson-audio/${k}`, { contentType: contentType || undefined });
+  },
+  lessonAudioHead: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (mode === 'r2') return r2Head(k.includes('/') ? k : `lesson-audio/${k}`);
+    try { const st = fs.statSync(localKeyPath(k)); return { ContentLength: st.size }; } catch (e) { return null; }
+  },
+  removeLessonAudio: async (key) => {
+    const k = normalizeStoredKey(key);
+    if (!k) return;
+    if (mode === 'r2') return r2Delete(k.includes('/') ? k : `lesson-audio/${k}`);
+    try { fs.unlinkSync(localKeyPath(k)); } catch {}
+  },
 };
 
 module.exports = api;

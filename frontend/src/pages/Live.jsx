@@ -64,29 +64,42 @@ export default function Live() {
     }
   };
 
-  const speak = async (n) => {
-    if (!n?.text) return;
+  const speak = async (n, lessonId) => {
+    if (!n?.text && !lessonId) return;
     const language = d?.classroom?.language || 'English';
-    if (/santali/i.test(language)) return; // skip Santali for now
     const presenter = d?.classroom?.presenter || 'female';
     try {
-      const r = await fetch('/api/speech', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
-        body: JSON.stringify({ text: n.text, language, presenter })
-      });
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        throw new Error(err.error || 'Speech failed.');
-      }
-      const ct = r.headers.get('content-type') || '';
       let url;
-      if (ct.includes('application/json')) {
-        const data = await r.json();
-        url = data.audioUrl;
-      } else {
+      if (/santali/i.test(language)) {
+        if (!lessonId) return; // no lesson audio to play
+        const r = await fetch(`/api/lessons/${lessonId}/audio`, {
+          headers: { Authorization: 'Bearer ' + getToken() }
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || 'Santali audio is not available for this topic.');
+        }
         const blob = await r.blob();
         url = URL.createObjectURL(blob);
+      } else {
+        if (!n?.text) return;
+        const r = await fetch('/api/speech', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+          body: JSON.stringify({ text: n.text, language, presenter })
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || 'Speech failed.');
+        }
+        const ct = r.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await r.json();
+          url = data.audioUrl;
+        } else {
+          const blob = await r.blob();
+          url = URL.createObjectURL(blob);
+        }
       }
       if (!url) throw new Error('Speech failed.');
       await playUrl(url);
@@ -108,7 +121,9 @@ export default function Live() {
       setD(r);
       if (action === 'pause') return;
       if (action === 'slower' || action === 'faster') { if (audioRef.current) audioRef.current.playbackRate = r.session?.speed || speed; }
-      await speak(r.narration);
+      const cur = Math.min(Math.max(1, r.session?.current_lesson || 1), Math.max(1, (r.lessons || []).length));
+      const lessonId = r.lessons?.[cur - 1]?.id;
+      await speak(r.narration, lessonId);
     } catch (x) { toast(x.message || 'Failed'); }
   };
 
