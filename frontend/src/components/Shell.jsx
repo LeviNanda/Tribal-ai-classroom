@@ -55,12 +55,13 @@ export default function Shell({ children, active }) {
       <div className="backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
       <nav id="nav-sidebar" aria-label="Main navigation">
         <div className="nav-top">
-          <a className="brand" href="#/home" aria-label="Tribal AI Classroom home">
+          <a className="brand" href="#/home" aria-label="Tribal AI Classroom home" onClick={(e) => { e.preventDefault(); setDrawerOpen(false); navigate('/home'); }}>
             <img className="brand-emc" src="/img/emc.png" alt="EMC" width="45" height="26" loading="eager" decoding="async" />
             <span className="brand-text">TRIBAL LEARNING<br />MANAGEMENT SYSTEM</span>
           </a>
-          <button type="button" className="nav-toggle btn--on-dark" onClick={toggleCollapsed}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <button type="button" className="nav-toggle nav-collapse" onClick={toggleCollapsed}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             <Icon id="chev" />
           </button>
         </div>

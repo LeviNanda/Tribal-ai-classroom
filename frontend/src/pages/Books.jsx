@@ -228,14 +228,17 @@ export default function Books() {
     .find(s => String(s.subjectId) === String(w.subjectId))?.name || '—';
 
   const progress = (
-    <div className="mm-progress-steps">
+    <div className="mm-progress-steps" aria-label="Upload progress">
       {['Choose class', 'Choose subject', 'Upload book'].map((label, i) => {
         const n = i + 1;
+        const state = n === w.step ? 'on' : n < w.step ? 'done' : '';
         return (
-          <div key={label} className={'mm-progress-step' + (n === w.step ? ' on' : n < w.step ? ' done' : '')}
+          <div key={label} className={'mm-progress-step ' + state}
             role={n < w.step ? 'button' : undefined} tabIndex={n < w.step ? 0 : undefined}
-            onClick={() => n < w.step && setW(x => ({ ...x, step: n }))}>
-            {n < w.step ? '✓ ' : ''}{label}
+            onClick={() => n < w.step && setW(x => ({ ...x, step: n }))}
+            onKeyDown={e => { if (n < w.step && (e.key === 'Enter' || e.key === ' ')) setW(x => ({ ...x, step: n })); }}>
+            <span className="mm-step-num" aria-hidden="true">{n < w.step ? '✓' : n}</span>
+            <span>{label}</span>
           </div>
         );
       })}
@@ -341,7 +344,7 @@ export default function Books() {
                   {w.step > 1 ? <button type="button" className="btn ghost" onClick={() => setW(x => ({ ...x, step: Math.max(1, x.step - 1) }))}>Back</button> : null}
                   {w.step === 1 && w.classId ? <button type="button" className="btn" onClick={() => setW(x => ({ ...x, step: 2 }))}>Continue</button> : null}
                   {w.step === 2 && w.subjectId ? <button type="button" className="btn" onClick={() => setW(x => ({ ...x, step: 3 }))}>Continue</button> : null}
-                  {w.step === 3 ? <button type="button" className="btn" disabled={!w.title.trim() || !w.file} onClick={openPreview}>Preview</button> : null}
+                  {w.step === 3 ? <button type="button" className="btn" disabled={!w.title.trim() || !w.file} onClick={openPreview}>Review &amp; Upload</button> : null}
                 </div>
               </section>
 
@@ -409,6 +412,12 @@ export default function Books() {
                   </div>
                 )}
               </section>
+            </div>
+            <div className="mm-tip card" aria-label="Quick tip">
+              <div>
+                <b>Quick tip</b>
+                <p className="sub" style={{ margin: '4px 0 0' }}>Select a class to view its books or upload a new book.</p>
+              </div>
             </div>
             <input ref={replaceRef} type="file" accept="application/pdf,.pdf" hidden
               onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) replaceBook(f); }} />
