@@ -13,7 +13,7 @@ export default function AiTeacher() {
   const [approved, setApproved] = useState([]);
 
   const [classId, setClassId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
+  const [classSubjectId, setClassSubjectId] = useState('');
   const [moduleId, setModuleId] = useState('');
   const [lessonId, setLessonId] = useState('');
 
@@ -27,13 +27,13 @@ export default function AiTeacher() {
   useEffect(() => { api('/classes').then(setClasses).catch(e => toast(e.message)).finally(() => setLoading(false)); }, []);
 
   const onClass = async (id) => {
-    setClassId(id); setSubjectId(''); setModuleId(''); setLessonId(''); setSubjects([]); setChapters([]); setLessons([]); setApproved([]);
+    setClassId(id); setClassSubjectId(''); setModuleId(''); setLessonId(''); setSubjects([]); setChapters([]); setLessons([]); setApproved([]);
     if (!id) return;
     try { setSubjects(await api(`/classes/${id}/subjects`)); } catch (e) { toast(e.message); }
   };
   const onSubject = async (id) => {
-    setSubjectId(id); setModuleId(''); setLessonId(''); setChapters([]); setLessons([]); setApproved([]);
-    const subj = subjects.find(s => String(s.subjectId) === String(id));
+    setClassSubjectId(id); setModuleId(''); setLessonId(''); setChapters([]); setLessons([]); setApproved([]);
+    const subj = subjects.find(s => String(s.classSubjectId) === String(id));
     const cls = classes.find(c => String(c.id) === String(classId));
     if (!subj || !cls) return;
     const classNo = Number(String(cls.name).match(/\d+/)?.[0] || 0);
@@ -43,7 +43,7 @@ export default function AiTeacher() {
     setModuleId(id); setLessonId(''); setLessons([]); setApproved([]);
     if (!id) return;
     try {
-      const [ls, ap] = await Promise.all([api(`/modules/${id}/lessons`), api(`/ai/approved-lessons?classSubjectId=${encodeURIComponent(subjectId)}&moduleId=${encodeURIComponent(id)}`)]);
+      const [ls, ap] = await Promise.all([api(`/modules/${id}/lessons`), api(`/ai/approved-lessons?classSubjectId=${encodeURIComponent(classSubjectId)}&moduleId=${encodeURIComponent(id)}`)]);
       setLessons(ls || []); setApproved(ap || []);
     } catch (e) { toast(e.message); }
   };
@@ -52,10 +52,10 @@ export default function AiTeacher() {
   const availableLessons = lessons.filter(l => approvedLessonIds.has(String(l.id)));
 
   const start = async () => {
-    if (!subjectId || !moduleId || !lessonId) return toast('Choose class, subject, chapter and an approved topic.');
+    if (!classSubjectId || !moduleId || !lessonId) return toast('Choose class, subject, chapter and an approved topic.');
     setBusy(true);
     try {
-      const d = await api('/ai/sessions', { method: 'POST', body: { classSubjectId: Number(subjectId), moduleId: Number(moduleId), lessonId: Number(lessonId) } });
+      const d = await api('/ai/sessions', { method: 'POST', body: { classSubjectId: Number(classSubjectId), moduleId: Number(moduleId), lessonId: Number(lessonId) } });
       setSession(d.session); setContext(d.context); setMessages(d.messages || []); setAnswer('');
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -86,8 +86,8 @@ export default function AiTeacher() {
                 <h3 style={{ marginTop: 0 }}>Select lesson</h3>
                 <div className="mm-form-grid">
                   <div><label>Class</label><select value={classId} onChange={e => onClass(e.target.value)}><option value="">Choose class</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-                  <div><label>Subject</label><select value={subjectId} onChange={e => onSubject(e.target.value)} disabled={!classId}><option value="">Choose subject</option>{subjects.map(s => <option key={s.subjectId} value={s.subjectId}>{s.name}</option>)}</select></div>
-                  <div><label>Chapter</label><select value={moduleId} onChange={e => onChapter(e.target.value)} disabled={!subjectId}><option value="">Choose chapter</option>{chapters.map(m => <option key={m.id} value={m.id}>{m.chapter_no ? `Ch ${m.chapter_no}: ` : ''}{m.title}</option>)}</select></div>
+                  <div><label>Subject</label><select value={classSubjectId} onChange={e => onSubject(e.target.value)} disabled={!classId}><option value="">Choose subject</option>{subjects.map(s => <option key={s.classSubjectId} value={s.classSubjectId}>{s.name}</option>)}</select></div>
+                  <div><label>Chapter</label><select value={moduleId} onChange={e => onChapter(e.target.value)} disabled={!classSubjectId}><option value="">Choose chapter</option>{chapters.map(m => <option key={m.id} value={m.id}>{m.chapter_no ? `Ch ${m.chapter_no}: ` : ''}{m.title}</option>)}</select></div>
                   <div><label>Topic (approved only)</label><select value={lessonId} onChange={e => setLessonId(e.target.value)} disabled={!moduleId}><option value="">{moduleId ? (availableLessons.length ? 'Choose approved topic' : 'No approved topic found') : 'Choose chapter first'}</option>{availableLessons.map(l => <option key={l.id} value={l.id}>{l.position}. {l.title}</option>)}</select></div>
                 </div>
                 {moduleId && !availableLessons.length ? <div className="mm-empty-state" style={{ padding: 16 }}><p className="sub">No teacher-approved Santali AI lesson content is available for this chapter yet. Add/approve lesson content first (foundation API/schema is ready).</p></div> : null}
