@@ -59,11 +59,6 @@ export default function Shell({ children, active }) {
             <img className="brand-emc" src="/img/emc.png" alt="EMC" width="45" height="26" loading="eager" decoding="async" />
             <span className="brand-text">TRIBAL LEARNING<br />MANAGEMENT SYSTEM</span>
           </a>
-          <button type="button" className="nav-toggle nav-collapse" onClick={toggleCollapsed}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-            <Icon id="chev" />
-          </button>
         </div>
         <div className="nav-links">
           {links.map(([key, label, icon]) => {
@@ -83,6 +78,11 @@ export default function Shell({ children, active }) {
           <Icon id="logout" /><span className="nav-label">Logout</span>
         </button>
       </nav>
+      <button type="button" className="sidebar-edge-toggle" onClick={toggleCollapsed}
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+        <Icon id="chev" />
+      </button>
       <div className="main-wrap">
         <header className="topbar">
           <button type="button" className="nav-toggle mobile-menu" onClick={() => setDrawerOpen(true)} aria-label="Open navigation menu">
