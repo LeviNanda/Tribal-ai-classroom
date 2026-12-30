@@ -799,3 +799,26 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
   height: 100%;
   overflow: auto;
 }
+
+/* Teacher stage mouth-sprite frames */
+.stage-teacher-avatar {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  width: 100%;
+}
+.stage-teacher-avatar .stage-teacher-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: none;
+  pointer-events: none;
+  user-select: none;
+  display: block;
+}
+.stage-teacher-avatar .stage-teacher-frame.is-visible {
+  opacity: 1;
+}
