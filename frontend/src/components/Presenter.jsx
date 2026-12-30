@@ -5,8 +5,9 @@ const FRAMES = {
   closed: '/stage/closed.png',
   half: '/stage/half.png',
   open: '/stage/open.png',
+  explaining: '/stage/explaining.png',
 };
-const FRAME_KEYS = ['closed', 'half', 'open'];
+const FRAME_KEYS = ['closed', 'half', 'open', 'explaining'];
 
 // Preload once (module scope) so switching is instant.
 const PRELOADED = {};
@@ -27,6 +28,7 @@ if (typeof window !== 'undefined') {
 export default function Presenter({ presenterId, meta, speaking = false }) {
   const name = presenterName(meta, presenterId);
   const [frame, setFrame] = useState('closed');
+  const [gesturing, setGesturing] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => (
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -36,6 +38,7 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
   const timerRef = useRef(null);
   const lastRef = useRef('closed');
   const zoomTimerRef = useRef(null);
+  const gestureTimerRef = useRef(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
@@ -87,6 +90,33 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
   }, [speaking]);
 
   useEffect(() => {
+    if (gestureTimerRef.current) { clearTimeout(gestureTimerRef.current); gestureTimerRef.current = null; }
+    if (!speaking || reducedMotion) {
+      setGesturing(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    // Periodically show the explaining-hand gesture as an extra speaking pose (2.4-3.6s hold every 4.5-7s).
+    const schedule = (showNext) => {
+      const delay = showNext
+        ? 4500 + Math.floor(Math.random() * 2501)
+        : 2400 + Math.floor(Math.random() * 1201);
+      gestureTimerRef.current = setTimeout(() => {
+        if (cancelled) return;
+        setGesturing(showNext);
+        schedule(!showNext);
+      }, delay);
+    };
+    schedule(true);
+
+    return () => {
+      cancelled = true;
+      if (gestureTimerRef.current) { clearTimeout(gestureTimerRef.current); gestureTimerRef.current = null; }
+    };
+  }, [speaking, reducedMotion]);
+
+  useEffect(() => {
     if (zoomTimerRef.current) { clearTimeout(zoomTimerRef.current); zoomTimerRef.current = null; }
     if (!speaking || reducedMotion) {
       setZoomed(false);
@@ -110,13 +140,15 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
     };
   }, [speaking, reducedMotion]);
 
+  const activeKey = speaking && gesturing && !reducedMotion ? 'explaining' : frame;
+
   return (
     <div className={'stage-presenter' + (speaking ? ' is-speaking' : '')}>
       <div className={'stage-teacher-avatar' + (zoomed && !reducedMotion ? ' is-zoomed' : '')}>
         {FRAME_KEYS.map((k) => (
           <img
             key={k}
-            className={'stage-teacher-frame' + (frame === k ? ' is-visible' : '')}
+            className={'stage-teacher-frame' + (activeKey === k ? ' is-visible' : '')}
             src={FRAMES[k]}
             alt={k === 'closed' ? (name || 'Teacher') : ''}
             aria-hidden={k === 'closed' ? undefined : true}
