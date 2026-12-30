@@ -11,8 +11,9 @@ export default function AddChapter() {
   const [classId, setClassId] = useState('');
   const [classSubjectId, setClassSubjectId] = useState('');
   const [chapterNo, setChapterNo] = useState('');
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const [chapterName, setChapterName] = useState('');
+  const [topicName, setTopicName] = useState('');
+  const [topicText, setTopicText] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +21,8 @@ export default function AddChapter() {
   const [topicsLoading, setTopicsLoading] = useState(false);
   const [topicsError, setTopicsError] = useState('');
   const [uploadingId, setUploadingId] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     api('/classes')
@@ -28,7 +31,7 @@ export default function AddChapter() {
       .finally(() => setLoading(false));
   }, []);
 
-  const loadTopics = async (csId, chNo) => {
+  const loadTopics = async (csId, chNo, { prefillChapter = false } = {}) => {
     const chapterNum = Number(chNo);
     if (!csId || !chapterNum || chapterNum < 1) { setTopics([]); setTopicsError(''); return; }
     setTopicsLoading(true);
@@ -36,6 +39,14 @@ export default function AddChapter() {
     try {
       const r = await api(`/chapters/topics?classSubjectId=${encodeURIComponent(csId)}&chapterNo=${encodeURIComponent(chapterNum)}`);
       setTopics(r.topics || []);
+      // Prefill chapter name when chapter exists / when switching chapter.
+      if (prefillChapter) {
+        setChapterName(r.chapterTitle || '');
+      } else if (r.chapterTitle) {
+        // If field is empty, keep in sync with existing chapter.
+        setChapterName(prev => (prev.trim() ? prev : (r.chapterTitle || '')));
+      }
+      return r;
     } catch (e) {
       setTopics([]);
       setTopicsError(e.message || 'Could not load topics for this chapter.');
@@ -45,7 +56,7 @@ export default function AddChapter() {
   };
 
   useEffect(() => {
-    const t = setTimeout(() => { loadTopics(classSubjectId, chapterNo); }, 250);
+    const t = setTimeout(() => { loadTopics(classSubjectId, chapterNo, { prefillChapter: true }); }, 250);
     return () => clearTimeout(t);
   }, [classSubjectId, chapterNo]);
 
@@ -54,6 +65,9 @@ export default function AddChapter() {
     setClassSubjectId('');
     setSubjects([]);
     setTopics([]);
+    setChapterName('');
+    setTopicName('');
+    setTopicText('');
     setError('');
     if (!id) return;
     try {
@@ -63,12 +77,22 @@ export default function AddChapter() {
     }
   };
 
+  const onSubject = (v) => {
+    setClassSubjectId(v);
+    setChapterName('');
+    setTopicName('');
+    setTopicText('');
+    setTopics([]);
+    setError('');
+  };
+
   const save = async () => {
     setError('');
     if (!classSubjectId) return setError('Choose a class and subject.');
     if (!chapterNo) return setError('Enter a chapter number.');
-    if (!title.trim()) return setError('Enter a chapter name.');
-    if (!content.trim()) return setError('Paste the chapter text.');
+    if (!chapterName.trim()) return setError('Enter a chapter name.');
+    if (!topicName.trim()) return setError('Enter a topic name.');
+    if (!topicText.trim()) return setError('Enter topic text.');
 
     setSaving(true);
     try {
@@ -77,19 +101,47 @@ export default function AddChapter() {
         body: {
           classSubjectId: Number(classSubjectId),
           chapterNo: Number(chapterNo),
-          title: title.trim(),
-          content
+          chapterName: chapterName.trim(),
+          topicName: topicName.trim(),
+          content: topicText
         }
       });
-      toast(res.updated ? 'Chapter updated.' : 'Chapter saved.');
-      // Keep class/subject/chapter selected so teacher can upload Santali audio for the saved topics.
-      setTitle('');
-      setContent('');
-      await loadTopics(classSubjectId, chapterNo);
+      toast(res.updated ? 'Topic updated.' : 'Topic saved.');
+      // Keep class, subject and chapter filled; clear only topic fields.
+      setTopicName('');
+      setTopicText('');
+      await loadTopics(classSubjectId, chapterNo, { prefillChapter: false });
     } catch (e) {
-      setError(e.message || 'Could not save chapter.');
+      setError(e.message || 'Could not save topic.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const editTopic = (t) => {
+    setTopicName(t.title || '');
+    setTopicText(t.content || '');
+    setError('');
+    toast('Topic loaded into the form. Edit and click Save topic.');
+  };
+
+  const deleteTopic = async (t) => {
+    setDeletingId(t.id);
+    setError('');
+    try {
+      await api(`/chapters/topics/${t.id}`, { method: 'DELETE' });
+      toast('Topic deleted.');
+      setDeleteId(null);
+      if (topicName.trim().toLowerCase() === String(t.title || '').trim().toLowerCase()) {
+        setTopicName('');
+        setTopicText('');
+      }
+      await loadTopics(classSubjectId, chapterNo, { prefillChapter: false });
+    } catch (e) {
+      setError(e.message || 'Could not delete topic.');
+      toast(e.message || 'Could not delete topic.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -131,7 +183,7 @@ export default function AddChapter() {
         if (!r.ok) throw new Error(data.error || 'Audio upload failed.');
       }
       toast('Santali audio saved for this topic.');
-      await loadTopics(classSubjectId, chapterNo);
+      await loadTopics(classSubjectId, chapterNo, { prefillChapter: false });
     } catch (e) {
       toast(e.message || 'Audio upload failed.');
     } finally {
@@ -142,7 +194,7 @@ export default function AddChapter() {
   return (
     <Shell active="master">
       <div className="mm-wrap">
-        <PageHead title="Add chapter text" sub="Paste textbook chapter content for a class and subject." />
+        <PageHead title="Add chapter text" sub="Create chapters and topics, then upload approved Santali audio for each topic." />
         {loading ? <ArtLoader text="Loading..." /> : (
           <div className="card" style={{ maxWidth: 980, margin: '0 auto' }}>
             <div className="mm-form-grid">
@@ -155,7 +207,7 @@ export default function AddChapter() {
               </div>
               <div>
                 <label htmlFor="ac-subject">Subject</label>
-                <select id="ac-subject" value={classSubjectId} onChange={e => { setClassSubjectId(e.target.value); setError(''); }} disabled={!classId}>
+                <select id="ac-subject" value={classSubjectId} onChange={e => onSubject(e.target.value)} disabled={!classId}>
                   <option value="">Choose subject</option>
                   {subjects.map(s => <option key={s.classSubjectId || s.subjectId} value={s.classSubjectId || s.subjectId}>{s.name}</option>)}
                 </select>
@@ -165,57 +217,80 @@ export default function AddChapter() {
                 <input id="ac-chapter-no" type="number" min="1" max="500" value={chapterNo} onChange={e => setChapterNo(e.target.value)} placeholder="e.g. 1" />
               </div>
               <div>
-                <label htmlFor="ac-title">Chapter name</label>
-                <input id="ac-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Water Cycle" />
+                <label htmlFor="ac-chapter-name">Chapter name</label>
+                <input id="ac-chapter-name" value={chapterName} onChange={e => setChapterName(e.target.value)} maxLength={200} placeholder="e.g. Water Cycle" />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label htmlFor="ac-topic-name">Topic name</label>
+                <input id="ac-topic-name" value={topicName} onChange={e => setTopicName(e.target.value)} maxLength={200} placeholder="e.g. Evaporation" />
               </div>
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <label htmlFor="ac-content">Chapter text</label>
+              <label htmlFor="ac-content">Topic text</label>
               <textarea
                 id="ac-content"
-                value={content}
-                onChange={e => setContent(e.target.value)}
-                placeholder="Paste the chapter text here..."
-                rows={16}
-                style={{ width: '100%', minHeight: 280, resize: 'vertical', padding: 12, borderRadius: 10, border: '1px solid #ecdccc', font: 'inherit', lineHeight: 1.5 }}
+                value={topicText}
+                onChange={e => setTopicText(e.target.value)}
+                placeholder="Paste the topic text here..."
+                rows={14}
+                style={{ width: '100%', minHeight: 240, resize: 'vertical', padding: 12, borderRadius: 10, border: '1px solid #ecdccc', font: 'inherit', lineHeight: 1.5 }}
               />
-              <p className="sub" style={{ marginTop: 6 }}>{content.length} characters</p>
+              <p className="sub" style={{ marginTop: 6 }}>{topicText.length} characters</p>
             </div>
 
             {error ? <p role="alert" style={{ color: '#a33', marginTop: 10 }}>{error}</p> : null}
 
             <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn" disabled={saving} onClick={save}>{saving ? 'Saving...' : 'Save chapter'}</button>
+              <button type="button" className="btn" disabled={saving} onClick={save}>{saving ? 'Saving...' : 'Save topic'}</button>
+              <button type="button" className="btn ghost" onClick={() => { setTopicName(''); setTopicText(''); setError(''); }}>Clear topic fields</button>
             </div>
 
             <div style={{ marginTop: 22, borderTop: '1px solid #ecdccc', paddingTop: 16 }}>
-              <h3 style={{ margin: '0 0 6px' }}>Lesson topics / Santali audio</h3>
-              <p className="sub" style={{ marginTop: 0 }}>Upload an approved Santali audio file (WAV or MP3) for each lesson topic. It will play in Live class when language is Santali.</p>
+              <h3 style={{ margin: '0 0 6px' }}>Chapter topics / Santali audio</h3>
+              <p className="sub" style={{ marginTop: 0 }}>Topics are shown in order. Upload an approved Santali audio file (WAV or MP3) for each topic. Deleting a topic also removes its audio file and updates classroom topic lists.</p>
               {!classSubjectId || !chapterNo ? <p className="sub">Choose a class, subject, and chapter number to see topics.</p> : null}
               {topicsLoading ? <p className="sub">Loading topics...</p> : null}
               {topicsError ? <p role="alert" style={{ color: '#a33', marginTop: 6 }}>{topicsError}</p> : null}
-              {!topicsLoading && !topicsError && classSubjectId && chapterNo && topics.length === 0 ? <p className="sub">No saved topics for this chapter yet. Save the chapter first, then upload audio here.</p> : null}
+              {!topicsLoading && !topicsError && classSubjectId && chapterNo && topics.length === 0 ? <p className="sub">No saved topics for this chapter yet. Save a topic first, then upload audio here.</p> : null}
               {!topicsLoading && !topicsError && topics.length > 0 ? (
                 <div style={{ display: 'grid', gap: 10 }}>
                   {topics.map(t => (
-                    <div key={t.id} style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', border: '1px solid #ecdccc', borderRadius: 10, background: '#fffaf5', flexWrap: 'wrap' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600 }}>{t.position}. {t.title}</div>
-                        <div className="sub" style={{ marginTop: 2 }}>
-                          {t.hasSantaliAudio ? `Santali audio: ${t.santaliAudioName || 'Uploaded'}` : 'No Santali audio uploaded'}
+                    <div key={t.id} style={{ padding: '10px 12px', border: '1px solid #ecdccc', borderRadius: 10, background: '#fffaf5' }}>
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 600 }}>{t.position}. {t.title}</div>
+                          <div className="sub" style={{ marginTop: 2 }}>
+                            {t.hasSantaliAudio ? `Santali audio: ${t.santaliAudioName || 'Uploaded'}` : 'No Santali audio uploaded'}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button type="button" className="btn ghost" onClick={() => editTopic(t)}>Edit</button>
+                          <label className="btn ghost" style={{ margin: 0, cursor: uploadingId === t.id ? 'wait' : 'pointer', opacity: uploadingId === t.id ? 0.7 : 1 }}>
+                            {uploadingId === t.id ? 'Uploading...' : (t.hasSantaliAudio ? 'Replace audio' : 'Upload audio')}
+                            <input
+                              type="file"
+                              accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
+                              style={{ display: 'none' }}
+                              disabled={uploadingId === t.id}
+                              onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; uploadAudio(t, f); }}
+                            />
+                          </label>
+                          <button type="button" className="btn ghost" style={{ color: '#a33' }} onClick={() => setDeleteId(deleteId === t.id ? null : t.id)} disabled={deletingId === t.id}>Delete</button>
                         </div>
                       </div>
-                      <label className="btn ghost" style={{ margin: 0, cursor: uploadingId === t.id ? 'wait' : 'pointer', opacity: uploadingId === t.id ? 0.7 : 1 }}>
-                        {uploadingId === t.id ? 'Uploading...' : (t.hasSantaliAudio ? 'Replace audio' : 'Upload audio')}
-                        <input
-                          type="file"
-                          accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
-                          style={{ display: 'none' }}
-                          disabled={uploadingId === t.id}
-                          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; uploadAudio(t, f); }}
-                        />
-                      </label>
+                      {deleteId === t.id ? (
+                        <div role="alert" style={{ marginTop: 10, padding: 10, border: '1px solid #f0caca', borderRadius: 8, background: '#fff7f7' }}>
+                          <div style={{ color: '#7a1f1f', fontWeight: 600 }}>Delete this topic?</div>
+                          <div className="sub" style={{ marginTop: 4 }}>
+                            This will delete "{t.title}", its Santali audio file, and remove it from classroom topic lists. This cannot be undone.
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                            <button type="button" className="btn" style={{ background: '#a33', borderColor: '#a33' }} disabled={deletingId === t.id} onClick={() => deleteTopic(t)}>{deletingId === t.id ? 'Deleting...' : 'Yes, delete topic'}</button>
+                            <button type="button" className="btn ghost" disabled={deletingId === t.id} onClick={() => setDeleteId(null)}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>
