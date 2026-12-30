@@ -19,69 +19,61 @@ const BG_SETS = {
 };
 const BG_EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
 
+function normalizeAudioBase(audioName) {
+  return String(audioName || '')
+    .toLowerCase()
+    .replace(/\.[^.]+$/, '') // remove extension
+    .replace(/\(\d+\)/g, '') // remove " (1)" copy markers
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 function pickBgSet(audioName) {
-  const base = String(audioName || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const base = normalizeAudioBase(audioName);
   if (!base) return [];
   for (const [key, imgs] of Object.entries(BG_SETS)) {
-    if (base === key || base.startsWith(key) || key.startsWith(base)) return imgs;
+    if (base === key || base.startsWith(key + '_') || base.startsWith(key) || key.startsWith(base)) return imgs;
   }
   for (const [key, imgs] of Object.entries(BG_SETS)) {
-    if (base.includes(key) || key.includes(base)) return imgs;
+    if (base.includes(key)) return imgs;
   }
   return [];
 }
 
+function bgUrlsForAudio(audioName) {
+  return pickBgSet(audioName).map((name) => '/stage/' + name + '.png'); // actual files are .png
+}
+
 function StageBackground({ audioRef: aRef, audioName }) {
-  const [resolved, setResolved] = useState([]);
   const [idx, setIdx] = useState(0);
-  const names = pickBgSet(audioName);
-  const namesKey = names.join('|');
+  const urls = bgUrlsForAudio(audioName);
+  const urlsKey = urls.join('|');
+
+  useEffect(() => { setIdx(0); }, [urlsKey]);
 
   useEffect(() => {
-    let cancelled = false;
-    setResolved([]);
-    setIdx(0);
-    if (!names.length) return;
-    Promise.all(names.map((name) => new Promise((resolve) => {
-      let i = 0;
-      const tryNext = () => {
-        if (i >= BG_EXTS.length) { resolve(null); return; }
-        const url = '/stage/' + name + BG_EXTS[i++];
-        const img = new Image();
-        img.onload = () => resolve(url);
-        img.onerror = () => tryNext();
-        img.src = url;
-      };
-      tryNext();
-    }))).then((urls) => {
-      if (!cancelled) setResolved(urls.filter(Boolean));
-    });
-    return () => { cancelled = true; };
-  }, [namesKey]);
-
-  useEffect(() => {
-    if (!resolved.length) return;
+    if (!urls.length) return;
     const tick = () => {
       const a = aRef?.current;
       const dur = Number(a?.duration);
       const cur = Number(a?.currentTime);
       if (!dur || !isFinite(dur) || dur <= 0 || !isFinite(cur)) return;
-      const seg = dur / resolved.length;
-      const next = Math.min(resolved.length - 1, Math.max(0, Math.floor(cur / seg)));
+      const seg = dur / urls.length;
+      const next = Math.min(urls.length - 1, Math.max(0, Math.floor(cur / seg)));
       setIdx(next);
     };
     tick();
     const t = setInterval(tick, 250);
     return () => clearInterval(t);
-  }, [resolved, aRef]);
+  }, [urlsKey, aRef]);
 
-  if (!resolved.length) {
+  if (!urls.length) {
     return <div className="stage-bg stage-bg--plain" aria-hidden="true" />;
   }
 
   return (
     <div className="stage-bg" aria-hidden="true">
-      {resolved.map((url, i) => (
+      {urls.map((url, i) => (
         <div
           key={url}
           className={'stage-bg-slide' + (i === idx ? ' is-active' : '')}
@@ -347,6 +339,16 @@ export default function Live() {
   const isSantali = /santali/i.test(String(c?.language || ''));
   const lessonId = lesson?.id;
   const s = sObj;
+
+  // Preload current and next topic background images to avoid late appearance.
+  useEffect(() => {
+    const names = [
+      lesson?.santaliAudioName || lesson?.santali_audio_name || '',
+      d?.lessons?.[cur]?.santaliAudioName || d?.lessons?.[cur]?.santali_audio_name || ''
+    ];
+    const urls = [...new Set(names.flatMap(bgUrlsForAudio))];
+    urls.forEach((url) => { const img = new Image(); img.decoding = 'async'; img.src = url; });
+  }, [lesson?.santaliAudioName, lesson?.santali_audio_name, cur, d?.lessons]);
 
   // When page opens on an already-started class, show Tap to play (no auto-play).
   useEffect(() => {
