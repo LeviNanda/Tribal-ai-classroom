@@ -1,4 +1,4 @@
-﻿
+
 :root{--bark:#7a3b1a;--bark2:#5e2c12;--clay:#b8672e;--sand:#f3e2cf;--cream:#fbf5ec;--ink:#3a2214;--mute:#8a6f5c;--line:#ecd9c3;--ok:#4f8a3c;--bad:#c2412d;--side-ink:#f6dcc0;--sidebar-w:230px;--sidebar-rail:64px;--link:#7a3b1a;--link-hover:#b8672e;--link-active:#5e2c12;--link-focus:#e8a566;--tribe:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='18' viewBox='0 0 36 18'%3E%3Crect width='36' height='18' fill='%23fbf5ec'/%3E%3Cpath d='M0 18L9 0l9 18z' fill='%237a3b1a'/%3E%3Cpath d='M18 0l9 18 9-18z' fill='%23b8672e'/%3E%3C/svg%3E")}
 *{box-sizing:border-box}body{margin:0;font-family:Mukta,system-ui,sans-serif;background:linear-gradient(rgba(251,245,236,.84),rgba(251,245,236,.84)),url('/img/santal-culture-bg.webp') center top / cover no-repeat fixed;color:var(--ink)}
 button,select,input{font:inherit}button{cursor:pointer}
@@ -752,139 +752,358 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 
 /* Live classroom fullscreen stage */
 .live-stage-host { width: 100%; }
+.live-stage-shell { width: 100%; }
 .live-stage-shell.is-fullscreen {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   background: #1a1410;
-  padding: clamp(12px, 2vw, 28px);
+  padding: 0;
+  margin: 0;
   box-sizing: border-box;
+  overflow: hidden;
 }
 .live-stage-shell.is-fullscreen .stage.live-stage {
-  width: min(1200px, 100%);
-  margin: 0 auto;
-  min-height: min(72vh, 760px);
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
-.live-stage-shell.is-fullscreen .stage-body h3 { font-size: clamp(1.2rem, 2.4vw, 2rem); }
-.live-stage-shell.is-fullscreen .stage-body p { font-size: clamp(1rem, 1.6vw, 1.35rem); line-height: 1.7; }
 .live-fs-controls {
+  flex: 0 0 auto;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   justify-content: center;
+  align-items: center;
   flex-wrap: wrap;
-  margin-top: 14px;
+  margin: 0;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(24, 17, 12, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
-.live-fs-controls .btn { min-width: 96px; }
+.live-fs-controls .btn {
+  min-width: 82px;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+.live-fs-controls .btn.ghost {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.live-fs-controls .btn.ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+}
 .live-fs-overlay {
   position: fixed;
   inset: 0;
   z-index: 1000;
   background: #1a1410;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(10px, 2vw, 24px);
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
   box-sizing: border-box;
-  overflow: auto;
+  overflow: hidden;
 }
-.live-fs-overlay .live-stage-shell { width: min(1280px, 100%); }
+.live-fs-overlay .live-stage-shell { width: 100%; height: 100dvh; }
 .live-stage-host:fullscreen {
   background: #1a1410;
-  padding: clamp(10px, 2vw, 24px);
+  padding: 0;
   box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-}
-
-/* Teacher stage mouth-sprite frames */
-.stage-teacher-avatar {
-  position: relative;
+  width: 100vw;
+  height: 100dvh;
   overflow: hidden;
-  aspect-ratio: 4 / 5;
-  width: 100%;
 }
-.stage-teacher-avatar .stage-teacher-frame {
-  position: absolute;
-  inset: 0;
+.live-stage-host:fullscreen > .live-stage-shell {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  opacity: 0;
-  transition: none;
-  pointer-events: none;
-  user-select: none;
-  display: block;
-}
-.stage-teacher-avatar .stage-teacher-frame.is-visible {
-  opacity: 1;
 }
 
-/* Live class stage backgrounds */
+/* Live class teaching stage: full-colour background + large flush teacher */
 .stage.live-stage {
   position: relative;
+  display: block;
   overflow: hidden;
+  padding: 0;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 340px;
+  max-height: 620px;
+  background: #221811;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  container-type: size;
 }
+.stage.live-stage::before {
+  display: none;
+}
+
+/* Stage background slideshow */
 .stage-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: linear-gradient(180deg, #f3eadf 0%, #e7d8c7 100%);
+  background: #221811;
+  overflow: hidden;
 }
 .stage-bg--plain {
-  background: linear-gradient(180deg, #efe4d6 0%, #e3d2bf 100%);
+  background: linear-gradient(180deg, #5d402c 0%, #3a2619 100%);
 }
 .stage-bg-slide {
   position: absolute;
   inset: 0;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
   opacity: 0;
-  transform: scale(1);
-  transition: opacity 900ms ease;
+  z-index: 0;
+  filter: none;
+  transform: scale(1.02);
   will-change: opacity, transform;
 }
 .stage-bg-slide.is-active {
   opacity: 1;
-  animation: stageBgZoom 18s ease-in-out forwards;
+  z-index: 1;
 }
-@keyframes stageBgZoom {
-  from { transform: scale(1); }
-  to { transform: scale(1.06); }
+.stage-bg-slide--a.is-active {
+  animation: stageBgPanA 9.5s ease-in-out forwards;
 }
-.stage.live-stage > :not(.stage-bg) {
-  position: relative;
+.stage-bg-slide--b.is-active {
+  animation: stageBgPanB 9.5s ease-in-out forwards;
+}
+.stage-bg-slide--solo.is-active {
+  animation: stageBgPanA 11s ease-in-out infinite alternate;
+}
+.stage-bg-slide.is-leaving {
   z-index: 2;
 }
-/* keep teacher mouth frames in front, bottom centre */
+.stage-bg-slide--a.is-leaving {
+  animation: stageBgFadeOut 1100ms ease-in-out forwards, stageBgPanA 9.5s ease-in-out forwards;
+}
+.stage-bg-slide--b.is-leaving {
+  animation: stageBgFadeOut 1100ms ease-in-out forwards, stageBgPanB 9.5s ease-in-out forwards;
+}
+.stage-bg.is-paused .stage-bg-slide {
+  animation-play-state: paused;
+}
+@keyframes stageBgPanA {
+  from { transform: scale(1.0) translate(0%, 0%); }
+  to { transform: scale(1.08) translate(-1.6%, -0.8%); }
+}
+@keyframes stageBgPanB {
+  from { transform: scale(1.08) translate(1.6%, -0.6%); }
+  to { transform: scale(1.0) translate(0%, 0%); }
+}
+@keyframes stageBgFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Teacher stage mouth-sprite frames: no card, large, bottom centre, flush */
 .stage.live-stage .stage-presenter {
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  bottom: 0;
   transform: translateX(-50%);
-  width: min(180px, 28vw);
+  height: 86%;
+  width: auto;
+  aspect-ratio: 1200 / 1276;
   z-index: 3;
   margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
 }
-.stage.live-stage .stage-body {
-  padding-bottom: clamp(140px, 22vw, 240px);
+@supports (height: 1cqh) {
+  .stage.live-stage .stage-presenter {
+    width: min(100cqw, calc(86cqh * 1200 / 1276));
+    height: auto;
+    aspect-ratio: 1200 / 1276;
+  }
 }
-.live-stage-shell.is-fullscreen .stage.live-stage .stage-presenter {
-  width: min(220px, 22vw);
-  bottom: 14px;
+.stage-teacher-avatar {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1200 / 1276;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform-origin: 50% 24%;
+  transform: scale(1);
+  transition: transform 2.6s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  will-change: transform;
 }
-.live-stage-shell.is-fullscreen .stage.live-stage .stage-body {
-  padding-bottom: clamp(170px, 20vw, 280px);
+.stage-teacher-avatar.is-zoomed {
+  transform: scale(1.18);
 }
-@media (max-width: 700px) {
-  .stage.live-stage .stage-presenter { width: min(150px, 38vw); bottom: 6px; }
-  .stage.live-stage .stage-body { padding-bottom: 170px; }
-}
-.stage-bg-scrim {
+.stage-teacher-avatar .stage-teacher-frame {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(255,248,240,0.30) 0%, rgba(255,248,240,0.45) 45%, rgba(255,248,240,0.62) 100%);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: 0;
+  transition: none;
+  pointer-events: none;
+  user-select: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.stage-teacher-avatar .stage-teacher-frame.is-visible {
+  opacity: 1;
+}
+
+/* Minimal top HUD: progress bar + error alerts only */
+.stage-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.stage-progress-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(24, 17, 12, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 6px 12px;
+  max-width: min(340px, 100%);
+  width: auto;
+}
+.stage-progress-bar {
+  margin: 0;
+  width: clamp(90px, 22vw, 170px);
+  height: 8px;
+  background: rgba(255, 255, 255, 0.28);
+  flex: 1 1 auto;
+}
+.stage-progress-bar i {
+  background: #f0a35e;
+}
+.stage-progress-label {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+  line-height: 1;
+}
+.stage-error {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, 100%);
+  background: rgba(165, 42, 27, 0.92);
+  color: #fff;
+  border: 1px solid rgba(255, 220, 214, 0.45);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.stage-error-dismiss {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  flex: none;
+}
+.stage-tap-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+}
+.stage-tap-btn {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 700px) {
+  .stage.live-stage {
+    aspect-ratio: auto;
+    height: clamp(280px, 44svh, 360px);
+    min-height: 280px;
+    border-radius: 12px;
+  }
+  .live-stage-shell.is-fullscreen .stage.live-stage {
+    height: auto;
+    min-height: 0;
+    border-radius: 0;
+  }
+  .stage-hud { padding: 8px 10px; }
+  .stage-progress-pill { gap: 8px; padding: 5px 10px; }
+  .stage-progress-bar { width: clamp(72px, 28vw, 120px); }
+  .stage-progress-label { font-size: 11px; }
+  .live-fs-controls { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+  .live-fs-controls .btn { min-width: 0; padding: 8px 12px; font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-bg-slide,
+  .stage-bg-slide.is-active,
+  .stage-bg-slide.is-leaving,
+  .stage-bg-slide--solo.is-active {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .stage-bg-slide.is-leaving {
+    opacity: 0 !important;
+  }
+  .stage-teacher-avatar,
+  .stage-teacher-avatar.is-zoomed {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
 }

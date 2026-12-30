@@ -44,43 +44,63 @@ function bgUrlsForAudio(audioName) {
   return pickBgSet(audioName).map((name) => '/stage/' + name + '.png'); // actual files are .png
 }
 
-function StageBackground({ audioRef: aRef, audioName }) {
-  const [idx, setIdx] = useState(0);
+const BG_INTERVAL_SECONDS = 7;
+
+function StageBackground({ audioRef: aRef, audioName, active = false }) {
+  const [slide, setSlide] = useState({ idx: 0, prevIdx: -1, seq: 0 });
   const urls = bgUrlsForAudio(audioName);
   const urlsKey = urls.join('|');
-
-  useEffect(() => { setIdx(0); }, [urlsKey]);
+  const activeIdxRef = useRef(0);
 
   useEffect(() => {
-    if (!urls.length) return;
+    activeIdxRef.current = 0;
+    setSlide({ idx: 0, prevIdx: -1, seq: 0 });
+  }, [urlsKey]);
+
+  useEffect(() => {
+    if (urls.length <= 1) return undefined;
     const tick = () => {
       const a = aRef?.current;
-      const dur = Number(a?.duration);
       const cur = Number(a?.currentTime);
-      if (!dur || !isFinite(dur) || dur <= 0 || !isFinite(cur)) return;
-      const seg = dur / urls.length;
-      const next = Math.min(urls.length - 1, Math.max(0, Math.floor(cur / seg)));
-      setIdx(next);
+      if (!isFinite(cur) || cur < 0) return;
+      const next = Math.floor(cur / BG_INTERVAL_SECONDS) % urls.length;
+      if (next !== activeIdxRef.current) {
+        const prev = activeIdxRef.current;
+        activeIdxRef.current = next;
+        setSlide((s) => ({ idx: next, prevIdx: prev, seq: s.seq + 1 }));
+      }
     };
     tick();
-    const t = setInterval(tick, 250);
+    const t = setInterval(tick, 200);
     return () => clearInterval(t);
-  }, [urlsKey, aRef]);
+  }, [urlsKey, urls.length, aRef]);
 
   if (!urls.length) {
     return <div className="stage-bg stage-bg--plain" aria-hidden="true" />;
   }
 
+  const solo = urls.length === 1;
+
   return (
-    <div className="stage-bg" aria-hidden="true">
-      {urls.map((url, i) => (
-        <div
-          key={url}
-          className={'stage-bg-slide' + (i === idx ? ' is-active' : '')}
-          style={{ backgroundImage: `url(${url})` }}
-        />
-      ))}
-      <div className="stage-bg-scrim" aria-hidden="true" />
+    <div className={'stage-bg' + (active ? ' is-playing' : ' is-paused')} aria-hidden="true">
+      {urls.map((url, i) => {
+        const isActive = i === slide.idx;
+        const isLeaving = !solo && i === slide.prevIdx && i !== slide.idx;
+        const dirClass = i % 2 === 0 ? ' stage-bg-slide--a' : ' stage-bg-slide--b';
+        return (
+          <div
+            key={url + (isActive ? '-' + slide.seq : isLeaving ? '-leave-' + slide.seq : '')}
+            className={
+              'stage-bg-slide' +
+              dirClass +
+              (solo ? ' stage-bg-slide--solo' : '') +
+              (isActive ? ' is-active' : '') +
+              (isLeaving ? ' is-leaving' : '')
+            }
+            style={{ backgroundImage: `url(${url})` }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -104,6 +124,7 @@ export default function Live() {
   const [questions, setQuestions] = useState([]);
   const [boardOpen, setBoardOpen] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
+  const [stageError, setStageError] = useState('');
   const [stageFs, setStageFs] = useState(false); // full-window overlay fallback
   const [isNativeFs, setIsNativeFs] = useState(false);
 
@@ -170,17 +191,19 @@ export default function Live() {
     a.src = url;
     a.playbackRate = speed;
     a.onended = () => setSpeaking(false);
-    a.onerror = (e) => { console.error('Lesson audio playback error', e); setSpeaking(false); };
+    a.onerror = (e) => { console.error('Lesson audio playback error', e); setSpeaking(false); setStageError('Could not play lesson audio.'); };
     setSpeaking(true);
     try {
       await a.play();
       setNeedsTap(false);
+      setStageError('');
     } catch (e) {
       console.error('Lesson audio play() failed', e);
       setSpeaking(false);
       if (e?.name === 'NotAllowedError') {
         setNeedsTap(true);
       } else {
+        setStageError('Could not play audio automatically.');
         toast('Could not play audio automatically.');
       }
     }
@@ -236,6 +259,7 @@ export default function Live() {
     } catch (e) {
       console.error('Lesson speech/audio failed', e);
       setSpeaking(false);
+      setStageError(e.message || 'Speech unavailable.');
       toast(e.message || 'Speech unavailable.');
     }
   };
@@ -269,7 +293,7 @@ export default function Live() {
       if (action === 'resume') {
         const a = audioRef.current;
         if (a && a.paused && a.src && !a.src.startsWith('data:')) {
-          try { await a.play(); setSpeaking(true); setNeedsTap(false); const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } }); setD(r); return; } catch (e) { console.error('Resume play() failed', e); }
+          try { await a.play(); setSpeaking(true); setNeedsTap(false); setStageError(''); const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } }); setD(r); return; } catch (e) { console.error('Resume play() failed', e); }
         }
         // no local audio to resume - fall through to fetch/play
       }
@@ -280,13 +304,14 @@ export default function Live() {
       const curLesson = Math.min(Math.max(1, r.session?.current_lesson || 1), Math.max(1, (r.lessons || []).length));
       const lid = r.lessons?.[curLesson - 1]?.id;
       await speak(r.narration, lid, { fromGesture: true });
-    } catch (x) { console.error('Classroom control failed', x); toast(x.message || 'Failed'); }
+    } catch (x) { console.error('Classroom control failed', x); setStageError(x.message || 'Failed'); toast(x.message || 'Failed'); }
   };
 
   const start = async () => {
     // Unlock audio synchronously in this click handler before async work.
     unlockAudio();
     setBusy(true);
+    setStageError('');
     try {
       const r = await api(`/classrooms/${id}/start`, { method: 'POST' });
       setD(r);
@@ -295,7 +320,7 @@ export default function Live() {
       const narration = r.narration || { text: r.lessons?.[curLesson - 1]?.content || 'Lesson started.' };
       await speak(narration, lid, { fromGesture: true });
     }
-    catch (x) { console.error('Start class failed', x); toast(x.message || 'Could not start class.'); }
+    catch (x) { console.error('Start class failed', x); setStageError(x.message || 'Could not start class.'); toast(x.message || 'Could not start class.'); }
     finally { setBusy(false); }
   };
 
@@ -367,9 +392,14 @@ export default function Live() {
 
   useEffect(() => {
     if (!stageFs) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') setStageFs(false); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [stageFs]);
 
   const enterFullscreen = async () => {
@@ -392,24 +422,31 @@ export default function Live() {
 
   const showTapToPlay = !!(needsTap && (lesson?.hasSantaliAudio || (!isSantali && lesson?.content)));
 
-
-  const Stage = ({ fullscreenMode = false }) => (
+  const renderStage = (fullscreenMode = false) => (
     <div className={'live-stage-shell' + (fullscreenMode ? ' is-fullscreen' : '')}>
       <div className={'stage live-stage' + (speaking ? ' is-speaking' : '')}>
         <StageBackground audioRef={audioRef} audioName={lesson?.santaliAudioName || lesson?.santali_audio_name || ''} active={!!speaking} />
         {/* AI HOOK: replace with presenter video/avatar stream */}
         <Presenter presenterId={c.presenter} meta={meta} speaking={speaking} />
-        <div className="stage-body">
-          <h3>{lesson.title}</h3>
-          <p>{lesson.content}</p>
-          <div className="mm-progress" style={{ maxWidth: 320 }} aria-label={`Topic ${cur} of ${d.lessons.length}`}>
-            <i style={{ width: progress + '%' }} />
+        <div className="stage-hud">
+          <div className="stage-progress-pill">
+            <div className="mm-progress stage-progress-bar" aria-label={`Topic ${cur} of ${d.lessons.length}`}>
+              <i style={{ width: progress + '%' }} />
+            </div>
+            <small className="stage-progress-label">Topic {cur} of {d.lessons.length}</small>
           </div>
-          <small className="sub" style={{ display: 'block', marginTop: 4 }}>Topic {cur} of {d.lessons.length}</small>
+          {stageError ? (
+            <div className="stage-error" role="alert">
+              <span>{stageError}</span>
+              <button type="button" className="stage-error-dismiss" onClick={() => setStageError('')} aria-label="Dismiss error">&times;</button>
+            </div>
+          ) : null}
         </div>
-        <div className="stage-drummer" aria-hidden="true">
-          <svg viewBox="0 0 40 64" style={{ width: '100%', height: '100%' }}><use href="#w-drummer" x="0" y="0" width="40" height="64" /></svg>
-        </div>
+        {showTapToPlay ? (
+          <div className="stage-tap-overlay">
+            <button type="button" className="btn stage-tap-btn" onClick={tapToPlay}>Tap to play</button>
+          </div>
+        ) : null}
       </div>
 
       {fullscreenMode ? (
@@ -417,11 +454,11 @@ export default function Live() {
           {s && isTeacher ? (
             <>
               <button className="btn ghost" onClick={() => ctl(s.paused ? 'resume' : 'pause')}>{s.paused ? 'Resume' : 'Pause'}</button>
+              <button className="btn ghost" onClick={stopAudio}>Stop</button>
               <button className="btn ghost" onClick={() => ctl('repeat')}>Repeat</button>
               <button className="btn ghost" onClick={() => ctl('next')}>Next</button>
             </>
           ) : null}
-          {showTapToPlay ? <button className="btn" onClick={tapToPlay}>Tap to play</button> : null}
           <button className="btn" onClick={exitFullscreen}>Exit</button>
         </div>
       ) : null}
@@ -442,12 +479,12 @@ export default function Live() {
         <div>
           <div ref={stageRef} className="live-stage-host">
             {/* In native element fullscreen the browser fullscreens this host; keep stage visible. */}
-            {!stageFs ? <Stage fullscreenMode={isNativeFs} /> : <div className="stage stage--placeholder" style={{ minHeight: 220 }} aria-hidden="true" />}
+            {!stageFs ? renderStage(isNativeFs) : <div className="stage stage--placeholder" style={{ minHeight: 220 }} aria-hidden="true" />}
           </div>
 
           {stageFs ? (
             <div className="live-fs-overlay" role="dialog" aria-label="Teaching stage fullscreen">
-              <Stage fullscreenMode={true} />
+              {renderStage(true)}
             </div>
           ) : null}
 
@@ -468,7 +505,6 @@ export default function Live() {
             {!s && isTeacher ? (
               <button className="btn" disabled={busy} onClick={start}>{busy ? 'Starting...' : 'Start class'}</button>
             ) : null}
-            {showTapToPlay && !fullscreenActive ? <button className="btn" onClick={tapToPlay}>Tap to play</button> : null}
             <select value={speed} onChange={e => { const v = +e.target.value; setSpeed(v); if (audioRef.current) audioRef.current.playbackRate = v; }} style={{ width: 'auto' }} aria-label="Playback speed">
               {[0.75, 1, 1.25, 1.5].map(v => <option key={v} value={v}>{v}x</option>)}
             </select>

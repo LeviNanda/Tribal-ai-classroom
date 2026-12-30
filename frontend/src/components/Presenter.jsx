@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { presenterName } from '../art.jsx';
 
 const FRAMES = {
@@ -27,8 +27,28 @@ if (typeof window !== 'undefined') {
 export default function Presenter({ presenterId, meta, speaking = false }) {
   const name = presenterName(meta, presenterId);
   const [frame, setFrame] = useState('closed');
+  const [zoomed, setZoomed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  ));
   const timerRef = useRef(null);
   const lastRef = useRef('closed');
+  const zoomTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setReducedMotion(!!e.matches);
+    setReducedMotion(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
 
   useEffect(() => {
     // Always return to closed mouth when not speaking/buffering/paused/stopped.
@@ -66,25 +86,48 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
     };
   }, [speaking]);
 
+  useEffect(() => {
+    if (zoomTimerRef.current) { clearTimeout(zoomTimerRef.current); zoomTimerRef.current = null; }
+    if (!speaking || reducedMotion) {
+      setZoomed(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const schedule = () => {
+      const delay = 8000 + Math.floor(Math.random() * 4001); // 8-12 seconds
+      zoomTimerRef.current = setTimeout(() => {
+        if (cancelled) return;
+        setZoomed((z) => !z);
+        schedule();
+      }, delay);
+    };
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (zoomTimerRef.current) { clearTimeout(zoomTimerRef.current); zoomTimerRef.current = null; }
+    };
+  }, [speaking, reducedMotion]);
+
   return (
     <div className={'stage-presenter' + (speaking ? ' is-speaking' : '')}>
-      <div className="avatar-wrap stage-avatar stage-teacher-avatar">
+      <div className={'stage-teacher-avatar' + (zoomed && !reducedMotion ? ' is-zoomed' : '')}>
         {FRAME_KEYS.map((k) => (
           <img
             key={k}
-            className={'presenter-img stage-teacher-frame' + (frame === k ? ' is-visible' : '')}
+            className={'stage-teacher-frame' + (frame === k ? ' is-visible' : '')}
             src={FRAMES[k]}
             alt={k === 'closed' ? (name || 'Teacher') : ''}
             aria-hidden={k === 'closed' ? undefined : true}
-            width="600"
-            height="750"
+            width="1200"
+            height="1276"
             decoding="async"
             loading="eager"
             draggable="false"
           />
         ))}
       </div>
-      <span className="stage-presenter-name">{name}</span>
     </div>
   );
 }
