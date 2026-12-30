@@ -976,7 +976,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
   transform: translateX(-50%);
   height: 86%;
   width: auto;
-  aspect-ratio: 1200 / 1276;
+  aspect-ratio: 1280 / 1276;
   z-index: 3;
   margin: 0;
   padding: 0;
@@ -990,16 +990,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 }
 @supports (height: 1cqh) {
   .stage.live-stage .stage-presenter {
-    width: min(100cqw, calc(86cqh * 1200 / 1276));
+    width: min(100cqw, calc(86cqh * 1280 / 1276));
     height: auto;
-    aspect-ratio: 1200 / 1276;
+    aspect-ratio: 1280 / 1276;
   }
 }
 .stage-teacher-avatar {
   position: relative;
   width: 100%;
   height: 100%;
-  aspect-ratio: 1200 / 1276;
+  aspect-ratio: 1280 / 1276;
   overflow: visible;
   margin: 0;
   padding: 0;
@@ -1014,6 +1014,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 }
 .stage-teacher-avatar.is-zoomed {
   transform: scale(1.18);
+}
+/* Pose layers keep face pixel-locked while swapping arm pose swiftly without lingering double-arm ghosting */
+.stage-pose-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 90ms ease-in-out;
+  pointer-events: none;
+}
+.stage-pose-layer.is-active {
+  opacity: 1;
 }
 .stage-teacher-avatar .stage-teacher-frame {
   position: absolute;
@@ -1192,7 +1205,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
     opacity: 0 !important;
   }
   .stage-teacher-avatar,
-  .stage-teacher-avatar.is-zoomed {
+  .stage-teacher-avatar.is-zoomed,
+  .stage-pose-layer {
     transform: none !important;
     transition: none !important;
     animation: none !important;

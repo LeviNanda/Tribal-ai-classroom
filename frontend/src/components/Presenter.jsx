@@ -1,29 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { presenterName } from '../art.jsx';
 
-const FRAMES = {
+const NORMAL_FRAMES = {
   closed: '/stage/closed.png',
   half: '/stage/half.png',
   open: '/stage/open.png',
-  explaining: '/stage/explaining.png',
 };
-const FRAME_KEYS = ['closed', 'half', 'open', 'explaining'];
+const GESTURE_FRAMES = {
+  closed: '/stage/explaining_closed.png',
+  half: '/stage/explaining_half.png',
+  open: '/stage/explaining_open.png',
+};
+const MOUTH_KEYS = ['closed', 'half', 'open'];
 
-// Preload once (module scope) so switching is instant.
+// Preload all 6 pixel-aligned frames once (module scope) so switching is instant.
 const PRELOADED = {};
 if (typeof window !== 'undefined') {
-  for (const k of FRAME_KEYS) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = FRAMES[k];
-    PRELOADED[k] = img;
+  for (const [prefix, map] of [['normal', NORMAL_FRAMES], ['gesture', GESTURE_FRAMES]]) {
+    for (const k of MOUTH_KEYS) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = map[k];
+      PRELOADED[`${prefix}_${k}`] = img;
+    }
   }
 }
 
 /**
  * Teacher stage avatar.
- * Uses transparent aligned PNG frames (closed/half/open) and swaps frames while
- * lesson audio is playing. Audio loading/playback is handled by Live.jsx.
+ * Uses transparent pixel-aligned 1280x1276 PNG frames (closed/half/open) for both
+ * the normal pose and the explaining hand-gesture pose. Lips continue moving
+ * with the same timing during gestures, and all frames scale together on zoom.
+ * Audio loading/playback is handled by Live.jsx.
  */
 export default function Presenter({ presenterId, meta, speaking = false }) {
   const name = presenterName(meta, presenterId);
@@ -62,7 +70,7 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
       return;
     }
 
-    // Natural, varied mouth movement while audio is playing.
+    // Natural, varied mouth movement while audio is playing (continues during gestures).
     const pickNext = () => {
       const prev = lastRef.current;
       // Weighted choices: favor half/open while speaking, occasional closed for natural pauses.
@@ -97,7 +105,7 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
     }
 
     let cancelled = false;
-    // Periodically show the explaining-hand gesture as an extra speaking pose (2.4-3.6s hold every 4.5-7s).
+    // Periodically show the explaining-hand gesture (2.4-3.6s hold every 4.5-7s) while keeping lip-sync active.
     const schedule = (showNext) => {
       const delay = showNext
         ? 4500 + Math.floor(Math.random() * 2501)
@@ -140,25 +148,43 @@ export default function Presenter({ presenterId, meta, speaking = false }) {
     };
   }, [speaking, reducedMotion]);
 
-  const activeKey = speaking && gesturing && !reducedMotion ? 'explaining' : frame;
+  const showGesture = !!(speaking && gesturing && !reducedMotion);
 
   return (
     <div className={'stage-presenter' + (speaking ? ' is-speaking' : '')}>
       <div className={'stage-teacher-avatar' + (zoomed && !reducedMotion ? ' is-zoomed' : '')}>
-        {FRAME_KEYS.map((k) => (
-          <img
-            key={k}
-            className={'stage-teacher-frame' + (activeKey === k ? ' is-visible' : '')}
-            src={FRAMES[k]}
-            alt={k === 'closed' ? (name || 'Teacher') : ''}
-            aria-hidden={k === 'closed' ? undefined : true}
-            width="1200"
-            height="1276"
-            decoding="async"
-            loading="eager"
-            draggable="false"
-          />
-        ))}
+        <div className={'stage-pose-layer' + (!showGesture ? ' is-active' : '')}>
+          {MOUTH_KEYS.map((k) => (
+            <img
+              key={'n-' + k}
+              className={'stage-teacher-frame' + (frame === k ? ' is-visible' : '')}
+              src={NORMAL_FRAMES[k]}
+              alt={k === 'closed' ? (name || 'Teacher') : ''}
+              aria-hidden={k === 'closed' ? undefined : true}
+              width="1280"
+              height="1276"
+              decoding="async"
+              loading="eager"
+              draggable="false"
+            />
+          ))}
+        </div>
+        <div className={'stage-pose-layer stage-pose-layer--gesture' + (showGesture ? ' is-active' : '')} aria-hidden="true">
+          {MOUTH_KEYS.map((k) => (
+            <img
+              key={'g-' + k}
+              className={'stage-teacher-frame' + (frame === k ? ' is-visible' : '')}
+              src={GESTURE_FRAMES[k]}
+              alt=""
+              aria-hidden="true"
+              width="1280"
+              height="1276"
+              decoding="async"
+              loading="eager"
+              draggable="false"
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
