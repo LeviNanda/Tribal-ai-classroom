@@ -7,7 +7,61 @@ import { Icon } from '../art.jsx';
 import { api, getToken, getUser } from '../api.js';
 import { useConfirm, useToast } from '../ui.jsx';
 
-const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+// Valid 20ms silent mono 8kHz 8-bit PCM WAV (160 samples of 0x80 silence).
+// Generated lazily so we never rely on a 0-sample WAV that some browsers reject.
+function makeSilentWavUrl() {
+  const sampleRate = 8000;
+  const numSamples = 160;
+  const buf = new ArrayBuffer(44 + numSamples);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  new Uint8Array(buf, 44).fill(128);
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return 'data:audio/wav;base64,' + (typeof btoa === 'function' ? btoa(bin) : '');
+}
+
+const SILENT_WAV = makeSilentWavUrl();
+
+function describeAudioError(err, mediaErr) {
+  const name = err?.name || (
+    mediaErr?.code === 2 ? 'NetworkError'
+      : mediaErr?.code === 3 ? 'DecodeError'
+        : mediaErr?.code === 4 ? 'NotSupportedError'
+          : 'AudioPlaybackError'
+  );
+  if (name === 'NotAllowedError') {
+    return { name, needsTap: true, message: 'Audio playback was blocked by the browser (NotAllowedError). Tap to play.' };
+  }
+  if (name === 'NotSupportedError') {
+    return { name, needsTap: true, message: 'Audio could not be played: unsupported format or expired audio link (NotSupportedError). Tap to retry.' };
+  }
+  if (name === 'NetworkError') {
+    return { name, needsTap: true, message: 'Network error while loading audio (NetworkError). Tap to retry.' };
+  }
+  if (name === 'DecodeError') {
+    return { name, needsTap: true, message: 'Audio file could not be decoded (DecodeError). Tap to retry.' };
+  }
+  if (name === 'AbortError') {
+    return { name, needsTap: true, message: 'Audio playback was interrupted (AbortError). Tap to play.' };
+  }
+  const detail = err?.message || mediaErr?.message || '';
+  return { name, needsTap: true, message: `Could not play audio (${name})${detail ? ': ' + detail : ''}.` };
+}
 
 const BG_SETS = {
   fun_with_family_and_friends: ['fun_1', 'fun_2'],
@@ -97,8 +151,16 @@ function StageBackground({ audioRef: aRef, audioName, active = false }) {
               (isActive ? ' is-active' : '') +
               (isLeaving ? ' is-leaving' : '')
             }
-            style={{ backgroundImage: `url(${url})` }}
-          />
+          >
+            <div className="stage-bg-media">
+              <img className="stage-bg-img" src={url} alt="" draggable="false" />
+              {isActive ? (
+                <span className="stage-ai-cover">AI-generated</span>
+              ) : isLeaving ? (
+                <span className="stage-ai-cover is-leaving-cover" aria-hidden="true" />
+              ) : null}
+            </div>
+          </div>
         );
       })}
     </div>
@@ -131,12 +193,50 @@ export default function Live() {
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
   const unlockedRef = useRef(false);
+  const playSeqRef = useRef(0);
+  const lastErrorToastSeqRef = useRef(-1);
   const lastPlayRef = useRef({ narration: null, lessonId: null });
+
+  const reportAudioError = (seq, info) => {
+    setSpeaking(false);
+    setNeedsTap(info.needsTap);
+    setStageError(info.message);
+    if (lastErrorToastSeqRef.current !== seq) {
+      lastErrorToastSeqRef.current = seq;
+      toast(info.message);
+    }
+  };
+
+  const isSilentSrc = (a) => !a || a.src === SILENT_WAV || a.currentSrc === SILENT_WAV || (a.src || '').startsWith('data:audio/wav');
 
   const ensureAudio = () => {
     if (!audioRef.current) {
       const a = new Audio();
       a.preload = 'auto';
+      a.addEventListener('playing', () => {
+        if (isSilentSrc(a) || !audioUrlRef.current) return;
+        setSpeaking(true);
+        setNeedsTap(false);
+        setStageError('');
+      });
+      a.addEventListener('pause', () => {
+        if (isSilentSrc(a)) return;
+        setSpeaking(false);
+      });
+      a.addEventListener('ended', () => {
+        if (isSilentSrc(a)) return;
+        setSpeaking(false);
+      });
+      a.addEventListener('waiting', () => {
+        if (isSilentSrc(a)) return;
+        setSpeaking(false);
+      });
+      a.addEventListener('error', () => {
+        if (isSilentSrc(a) || !audioUrlRef.current) return;
+        const info = describeAudioError(null, a.error);
+        console.error('Lesson audio element error', { name: info.name, code: a.error?.code, message: a.error?.message, src: a.currentSrc || a.src });
+        reportAudioError(playSeqRef.current, info);
+      });
       audioRef.current = a;
     }
     return audioRef.current;
@@ -146,18 +246,33 @@ export default function Live() {
   const unlockAudio = () => {
     const a = ensureAudio();
     if (unlockedRef.current) return a;
+    const seqAtUnlock = playSeqRef.current;
     try {
       a.muted = true;
       a.src = SILENT_WAV;
       const p = a.play();
       if (p && typeof p.then === 'function') {
-        p.then(() => { try { a.pause(); } catch {} a.muted = false; a.currentTime = 0; unlockedRef.current = true; }).catch(() => { a.muted = false; });
+        p.then(() => {
+          // Never pause or rewind if real lesson audio has already replaced SILENT_WAV.
+          if (playSeqRef.current === seqAtUnlock && isSilentSrc(a)) {
+            try { a.pause(); a.currentTime = 0; } catch {}
+          }
+          a.muted = false;
+          unlockedRef.current = true;
+        }).catch((e) => {
+          // Only unmute; do not mark unlocked if autoplay was blocked.
+          a.muted = false;
+          if (e?.name !== 'AbortError') {
+            console.warn('Audio unlock failed', { name: e?.name, message: e?.message });
+          }
+        });
       } else {
         a.muted = false;
         unlockedRef.current = true;
       }
     } catch (e) {
       a.muted = false;
+      console.warn('Audio unlock threw', { name: e?.name, message: e?.message });
     }
     return a;
   };
@@ -171,40 +286,49 @@ export default function Live() {
   useEffect(() => { loadQuestions(); }, [id]);
 
   const stopAudio = () => {
+    playSeqRef.current += 1;
     const a = audioRef.current;
-    if (a) { try { a.pause(); a.currentTime = 0; } catch {} }
-    if (audioUrlRef.current && audioUrlRef.current.startsWith('blob:')) URL.revokeObjectURL(audioUrlRef.current);
     audioUrlRef.current = null;
+    if (a) { try { a.pause(); a.currentTime = 0; } catch {} }
     setSpeaking(false);
   };
 
-  useEffect(() => () => { stopAudio(); }, []);
+  useEffect(() => () => {
+    const prevUrl = audioUrlRef.current;
+    stopAudio();
+    if (prevUrl && prevUrl.startsWith('blob:')) URL.revokeObjectURL(prevUrl);
+  }, []);
 
   const playUrl = async (url, { fromGesture = false } = {}) => {
     const a = ensureAudio();
-    // Stop previous playback but keep element (do not replace element).
-    try { a.pause(); } catch {}
-    if (audioUrlRef.current && audioUrlRef.current.startsWith('blob:') && audioUrlRef.current !== url) {
-      URL.revokeObjectURL(audioUrlRef.current);
-    }
+    const seq = ++playSeqRef.current;
+    const prevUrl = audioUrlRef.current;
+    // Stop previous playback cleanly while keeping the single Audio element.
     audioUrlRef.current = url;
+    try { a.pause(); } catch {}
+    if (prevUrl && prevUrl.startsWith('blob:') && prevUrl !== url) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    a.muted = false;
     a.src = url;
     a.playbackRate = speed;
-    a.onended = () => setSpeaking(false);
-    a.onerror = (e) => { console.error('Lesson audio playback error', e); setSpeaking(false); setStageError('Could not play lesson audio.'); };
-    setSpeaking(true);
     try {
       await a.play();
+      if (playSeqRef.current !== seq) return;
+      unlockedRef.current = true;
       setNeedsTap(false);
       setStageError('');
+      if (!a.paused) setSpeaking(true);
     } catch (e) {
-      console.error('Lesson audio play() failed', e);
-      setSpeaking(false);
-      if (e?.name === 'NotAllowedError') {
+      if (playSeqRef.current !== seq) return; // superseded by a newer play/stop
+      const info = describeAudioError(e, a.error);
+      console.error('Lesson audio play() failed', { name: info.name, rawName: e?.name, message: e?.message, code: a.error?.code, url: url.startsWith('blob:') ? 'blob:' : url });
+      if (info.name === 'NotAllowedError') {
+        setSpeaking(false);
         setNeedsTap(true);
+        setStageError(info.message);
       } else {
-        setStageError('Could not play audio automatically.');
-        toast('Could not play audio automatically.');
+        reportAudioError(seq, info);
       }
     }
   };
@@ -292,10 +416,21 @@ export default function Live() {
       }
       if (action === 'resume') {
         const a = audioRef.current;
-        if (a && a.paused && a.src && !a.src.startsWith('data:')) {
-          try { await a.play(); setSpeaking(true); setNeedsTap(false); setStageError(''); const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } }); setD(r); return; } catch (e) { console.error('Resume play() failed', e); }
+        if (a && a.paused && a.src && !isSilentSrc(a) && !a.error) {
+          try {
+            a.muted = false;
+            await a.play();
+            unlockedRef.current = true;
+            setNeedsTap(false);
+            setStageError('');
+            const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
+            setD(r);
+            return;
+          } catch (e) {
+            console.error('Resume play() failed', { name: e?.name, message: e?.message });
+          }
         }
-        // no local audio to resume - fall through to fetch/play
+        // no valid local audio to resume - fall through to fetch a fresh URL/blob and play
       }
 
       const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
@@ -336,12 +471,12 @@ export default function Live() {
   const ask = async () => {
     const question = q.trim();
     if (!question) return;
+    unlockAudio();
     try {
       const r = await api(`/classrooms/${id}/ask`, { method: 'POST', body: { question } });
       setAns(r.text);
       setQ('');
       loadQuestions();
-      unlockAudio();
       speak(r, null, { fromGesture: true });
     } catch (x) { toast(x.message || 'Failed'); }
   };
@@ -420,7 +555,13 @@ export default function Live() {
 
   if (!d) return <Shell active="classes"><p className="sub">Loading class...</p></Shell>;
 
-  const showTapToPlay = !!(needsTap && (lesson?.hasSantaliAudio || (!isSantali && lesson?.content)));
+  const showTapToPlay = !!(needsTap && (
+    lastPlayRef.current?.lessonId ||
+    lastPlayRef.current?.narration ||
+    lesson?.hasSantaliAudio ||
+    (!isSantali && lesson?.content)
+  ));
+  const hasStageBgImages = bgUrlsForAudio(lesson?.santaliAudioName || lesson?.santali_audio_name || '').length > 0;
 
   const renderStage = (fullscreenMode = false) => (
     <div className={'live-stage-shell' + (fullscreenMode ? ' is-fullscreen' : '')}>
@@ -429,11 +570,14 @@ export default function Live() {
         {/* AI HOOK: replace with presenter video/avatar stream */}
         <Presenter presenterId={c.presenter} meta={meta} speaking={speaking} />
         <div className="stage-hud">
-          <div className="stage-progress-pill">
-            <div className="mm-progress stage-progress-bar" aria-label={`Topic ${cur} of ${d.lessons.length}`}>
-              <i style={{ width: progress + '%' }} />
+          <div className="stage-hud-row">
+            <div className="stage-progress-pill">
+              <div className="mm-progress stage-progress-bar" aria-label={`Topic ${cur} of ${d.lessons.length}`}>
+                <i style={{ width: progress + '%' }} />
+              </div>
+              <small className="stage-progress-label">Topic {cur} of {d.lessons.length}</small>
             </div>
-            <small className="stage-progress-label">Topic {cur} of {d.lessons.length}</small>
+            {hasStageBgImages ? <span className="stage-ai-fallback">AI-generated</span> : null}
           </div>
           {stageError ? (
             <div className="stage-error" role="alert">

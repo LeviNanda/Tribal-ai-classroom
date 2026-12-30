@@ -863,14 +863,72 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 .stage-bg-slide {
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
   opacity: 0;
   z-index: 0;
   filter: none;
-  transform: scale(1.02);
+  transform: scale(1);
   will-change: opacity, transform;
+  overflow: hidden;
+}
+.stage-bg-media {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+@supports (width: 1cqw) {
+  .stage-bg-media {
+    width: max(100cqw, calc(100cqh * 1344 / 756));
+    height: max(100cqh, calc(100cqw * 756 / 1344));
+  }
+}
+.stage-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+/* Opaque AI-generated label locked directly over the 48x48 sparkle at (1200..1248, 609..657) in 1344x756 backgrounds */
+.stage-ai-cover {
+  position: absolute;
+  left: 91.07%;
+  top: 83.73%;
+  transform: translate(-50%, -50%);
+  width: 6.4%;
+  min-width: 78px;
+  height: 7.4%;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  background: #221811;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  user-select: none;
+}
+.stage-ai-cover.is-leaving-cover {
+  border-color: transparent;
+  box-shadow: none;
+}
+@supports (font-size: 1cqw) {
+  .stage-ai-cover {
+    font-size: clamp(9.5px, 0.95cqw, 12px);
+  }
 }
 .stage-bg-slide.is-active {
   opacity: 1;
@@ -899,10 +957,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 }
 @keyframes stageBgPanA {
   from { transform: scale(1.0) translate(0%, 0%); }
-  to { transform: scale(1.08) translate(-1.6%, -0.8%); }
+  to { transform: scale(1.06) translate(-1.2%, -0.8%); }
 }
 @keyframes stageBgPanB {
-  from { transform: scale(1.08) translate(1.6%, -0.6%); }
+  from { transform: scale(1.06) translate(-0.8%, -1.0%); }
   to { transform: scale(1.0) translate(0%, 0%); }
 }
 @keyframes stageBgFadeOut {
@@ -992,6 +1050,39 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
   align-items: flex-start;
   gap: 8px;
   pointer-events: none;
+}
+.stage-hud-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stage-ai-fallback {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  background: rgba(24, 17, 12, 0.82);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+}
+/* When stage is narrower than 1.39:1 (phones), cover-fit crops the sparkle off the right edge;
+   swap to the single top-right HUD label so one readable label stays visible without clipping. */
+@container (max-aspect-ratio: 139 / 100) {
+  .stage-bg-media .stage-ai-cover {
+    display: none;
+  }
+  .stage-ai-fallback {
+    display: inline-flex;
+  }
 }
 .stage-progress-pill {
   display: flex;
