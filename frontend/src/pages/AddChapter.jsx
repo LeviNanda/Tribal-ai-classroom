@@ -18,6 +18,7 @@ export default function AddChapter() {
   const [error, setError] = useState('');
   const [topics, setTopics] = useState([]);
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topicsError, setTopicsError] = useState('');
   const [uploadingId, setUploadingId] = useState(null);
 
   useEffect(() => {
@@ -28,13 +29,16 @@ export default function AddChapter() {
   }, []);
 
   const loadTopics = async (csId, chNo) => {
-    if (!csId || !chNo || Number(chNo) < 1) { setTopics([]); return; }
+    const chapterNum = Number(chNo);
+    if (!csId || !chapterNum || chapterNum < 1) { setTopics([]); setTopicsError(''); return; }
     setTopicsLoading(true);
+    setTopicsError('');
     try {
-      const r = await api(`/chapters/topics?classSubjectId=${encodeURIComponent(csId)}&chapterNo=${encodeURIComponent(chNo)}`);
+      const r = await api(`/chapters/topics?classSubjectId=${encodeURIComponent(csId)}&chapterNo=${encodeURIComponent(chapterNum)}`);
       setTopics(r.topics || []);
-    } catch {
+    } catch (e) {
       setTopics([]);
+      setTopicsError(e.message || 'Could not load topics for this chapter.');
     } finally {
       setTopicsLoading(false);
     }
@@ -78,10 +82,10 @@ export default function AddChapter() {
         }
       });
       toast(res.updated ? 'Chapter updated.' : 'Chapter saved.');
-      await loadTopics(classSubjectId, chapterNo);
-      setChapterNo('');
+      // Keep class/subject/chapter selected so teacher can upload Santali audio for the saved topics.
       setTitle('');
       setContent('');
+      await loadTopics(classSubjectId, chapterNo);
     } catch (e) {
       setError(e.message || 'Could not save chapter.');
     } finally {
@@ -190,8 +194,9 @@ export default function AddChapter() {
               <p className="sub" style={{ marginTop: 0 }}>Upload an approved Santali audio file (WAV or MP3) for each lesson topic. It will play in Live class when language is Santali.</p>
               {!classSubjectId || !chapterNo ? <p className="sub">Choose a class, subject, and chapter number to see topics.</p> : null}
               {topicsLoading ? <p className="sub">Loading topics...</p> : null}
-              {!topicsLoading && classSubjectId && chapterNo && topics.length === 0 ? <p className="sub">No topics found for this chapter yet. Save the chapter first.</p> : null}
-              {topics.length > 0 ? (
+              {topicsError ? <p role="alert" style={{ color: '#a33', marginTop: 6 }}>{topicsError}</p> : null}
+              {!topicsLoading && !topicsError && classSubjectId && chapterNo && topics.length === 0 ? <p className="sub">No saved topics for this chapter yet. Save the chapter first, then upload audio here.</p> : null}
+              {!topicsLoading && !topicsError && topics.length > 0 ? (
                 <div style={{ display: 'grid', gap: 10 }}>
                   {topics.map(t => (
                     <div key={t.id} style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', border: '1px solid #ecdccc', borderRadius: 10, background: '#fffaf5', flexWrap: 'wrap' }}>
