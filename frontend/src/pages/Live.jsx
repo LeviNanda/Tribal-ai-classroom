@@ -28,6 +28,8 @@ export default function Live() {
   const [boardOpen, setBoardOpen] = useState(false);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
+  const manualElRef = useRef(null);
+  const [manualAudioUrl, setManualAudioUrl] = useState('');
 
   useEffect(() => {
     api('/classrooms/' + id).then(setD).catch(x => toast(x.message));
@@ -48,19 +50,21 @@ export default function Live() {
 
   const playUrl = async (url) => {
     stopAudio();
-    const a = audioRef.current || new Audio();
+    const a = manualElRef.current || audioRef.current || new Audio();
     audioRef.current = a;
     audioUrlRef.current = url;
     a.src = url;
     a.playbackRate = speed;
     a.onended = () => setSpeaking(false);
-    a.onerror = () => setSpeaking(false);
+    a.onerror = (e) => { console.error('Lesson audio playback error', e); setSpeaking(false); };
     setSpeaking(true);
     try {
       await a.play();
     } catch (e) {
+      console.error('Lesson audio play() failed', e);
       setSpeaking(false);
-      if (e?.name === 'NotAllowedError') toast('Tap play to allow audio in this browser.');
+      if (e?.name === 'NotAllowedError') toast('Tap Play on the audio player to allow sound in this browser.');
+      else toast('Could not play audio automatically. Use the Play button.');
     }
   };
 
@@ -79,8 +83,17 @@ export default function Live() {
           const err = await r.json().catch(() => ({}));
           throw new Error(err.error || 'Santali audio is not available for this topic.');
         }
-        const blob = await r.blob();
-        url = URL.createObjectURL(blob);
+        const ct = (r.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const data = await r.json();
+          url = data.audioUrl;
+          if (!url) throw new Error(data.error || 'Santali audio is not available for this topic.');
+          setManualAudioUrl(url);
+        } else {
+          const blob = await r.blob();
+          url = URL.createObjectURL(blob);
+          setManualAudioUrl(url);
+        }
       } else {
         if (!n?.text) return;
         const r = await fetch('/api/speech', {
@@ -104,6 +117,7 @@ export default function Live() {
       if (!url) throw new Error('Speech failed.');
       await playUrl(url);
     } catch (e) {
+      console.error('Lesson speech/audio failed', e);
       setSpeaking(false);
       toast(e.message || 'Speech unavailable.');
     }
@@ -111,25 +125,44 @@ export default function Live() {
 
   const ctl = async (action, value) => {
     try {
+      // Local pause/resume for currently playing audio
       if (action === 'pause') {
         const a = audioRef.current;
         if (a && !a.paused) { a.pause(); setSpeaking(false); }
-        else if (a && a.paused && a.src) { try { await a.play(); setSpeaking(true); } catch { /* autoplay blocked */ } }
-        else { stopAudio(); }
+        const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
+        setD(r);
+        return;
       }
+      if (action === 'resume') {
+        const a = audioRef.current;
+        if (a && a.paused && a.src) {
+          try { await a.play(); setSpeaking(true); } catch (e) { console.error('Resume play() failed', e); }
+          const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
+          setD(r);
+          return;
+        }
+        // no local audio to resume - fall through to fetch/play
+      }
+
       const r = await api(`/classrooms/${id}/control`, { method: 'POST', body: { action, value } });
       setD(r);
-      if (action === 'pause') return;
       if (action === 'slower' || action === 'faster') { if (audioRef.current) audioRef.current.playbackRate = r.session?.speed || speed; }
       const cur = Math.min(Math.max(1, r.session?.current_lesson || 1), Math.max(1, (r.lessons || []).length));
       const lessonId = r.lessons?.[cur - 1]?.id;
       await speak(r.narration, lessonId);
-    } catch (x) { toast(x.message || 'Failed'); }
+    } catch (x) { console.error('Classroom control failed', x); toast(x.message || 'Failed'); }
   };
 
   const start = async () => {
     setBusy(true);
-    try { setD(await api(`/classrooms/${id}/start`, { method: 'POST' })); }
+    try {
+      const r = await api(`/classrooms/${id}/start`, { method: 'POST' });
+      setD(r);
+      const cur = Math.min(Math.max(1, r.session?.current_lesson || 1), Math.max(1, (r.lessons || []).length));
+      const lessonId = r.lessons?.[cur - 1]?.id;
+      const narration = r.narration || { text: r.lessons?.[cur - 1]?.content || 'Lesson started.' };
+      await speak(narration, lessonId);
+    }
     catch (x) { toast(x.message || 'Could not start class.'); }
     finally { setBusy(false); }
   };
@@ -169,13 +202,42 @@ export default function Live() {
     stageRef.current?.requestFullscreen?.().catch(() => toast('Fullscreen is not available here.'));
   };
 
-  if (!d) return <Shell active="classes"><p className="sub">Loading class…</p></Shell>;
+  const c = d?.classroom;
+  const sObj = d?.session;
+  const cur = d ? Math.min(Math.max(1, sObj?.current_lesson || 1), Math.max(1, d.lessons.length)) : 1;
+  const lesson = d?.lessons?.[cur - 1] || { title: 'No topics yet', content: '' };
+  const progress = d?.lessons?.length ? Math.round((cur / d.lessons.length) * 100) : 0;
+  const isSantali = /santali/i.test(String(c?.language || ''));
+  const lessonId = lesson?.id;
 
-  const c = d.classroom, s = d.session;
-  const cur = Math.min(Math.max(1, s?.current_lesson || 1), Math.max(1, d.lessons.length));
-  const lesson = d.lessons[cur - 1] || { title: 'No topics yet', content: '' };
-  const progress = d.lessons.length ? Math.round((cur / d.lessons.length) * 100) : 0;
+  useEffect(() => {
+    let cancelled = false;
+    if (!isSantali || !lessonId || !lesson?.hasSantaliAudio) { setManualAudioUrl(''); return; }
+    (async () => {
+      try {
+        const r = await fetch(`/api/lessons/${lessonId}/audio`, { headers: { Authorization: 'Bearer ' + getToken() } });
+        if (!r.ok) { if (!cancelled) setManualAudioUrl(''); return; }
+        const ct = (r.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const data = await r.json();
+          if (!cancelled) setManualAudioUrl(data.audioUrl || '');
+        } else {
+          const blob = await r.blob();
+          const url = URL.createObjectURL(blob);
+          if (!cancelled) setManualAudioUrl(url);
+          else if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        }
+      } catch (e) {
+        console.error('Failed to load Santali audio URL', e);
+        if (!cancelled) setManualAudioUrl('');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isSantali, lessonId, lesson?.hasSantaliAudio]);
 
+  if (!d) return <Shell active="classes"><p className="sub">Loading class...</p></Shell>;
+
+  const s = sObj;
   return (
     <Shell active="classes">
       <h2>Class {c.class_no} · {c.subject} · {c.module}</h2>
@@ -225,6 +287,23 @@ export default function Live() {
             <button className="btn ghost" onClick={fullscreen}>Fullscreen</button>
             <button className="btn ghost" aria-pressed={boardOpen} onClick={() => setBoardOpen(v => !v)}>Smartboard</button>
           </div>
+
+          {isSantali ? (
+            <div className="card" style={{ marginTop: 12, padding: 12 }}>
+              <b style={{ display: 'block', marginBottom: 6 }}>Santali lesson audio</b>
+              {lesson?.hasSantaliAudio ? (
+                manualAudioUrl
+                  ? <audio ref={manualElRef} controls preload="metadata" src={manualAudioUrl} style={{ width: '100%' }}
+                    onPlay={() => setSpeaking(true)}
+                    onPause={() => setSpeaking(false)}
+                    onEnded={() => setSpeaking(false)}
+                    onError={(e) => console.error('Santali audio element error', e)} />
+                  : <p className="sub" style={{ margin: 0 }}>Loading audio...</p>
+              ) : (
+                <p className="sub" style={{ margin: 0 }}>No Santali audio uploaded for this topic yet.</p>
+              )}
+            </div>
+          ) : null}
 
           <div className="card" style={{ marginTop: 14 }}>
             <label htmlFor="q" style={{ marginTop: 0 }}>Ask a question</label>
