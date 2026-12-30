@@ -822,3 +822,69 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(184,103,46,.18);b
 .stage-teacher-avatar .stage-teacher-frame.is-visible {
   opacity: 1;
 }
+
+/* Live class stage backgrounds */
+.stage.live-stage {
+  position: relative;
+  overflow: hidden;
+}
+.stage-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, #f3eadf 0%, #e7d8c7 100%);
+}
+.stage-bg--plain {
+  background: linear-gradient(180deg, #efe4d6 0%, #e3d2bf 100%);
+}
+.stage-bg-slide {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transform: scale(1);
+  transition: opacity 900ms ease;
+  will-change: opacity, transform;
+}
+.stage-bg-slide.is-active {
+  opacity: 1;
+  animation: stageBgZoom 18s ease-in-out forwards;
+}
+@keyframes stageBgZoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+.stage.live-stage > :not(.stage-bg) {
+  position: relative;
+  z-index: 2;
+}
+/* keep teacher mouth frames in front, bottom centre */
+.stage.live-stage .stage-presenter {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  width: min(180px, 28vw);
+  z-index: 3;
+  margin: 0;
+}
+.stage.live-stage .stage-body {
+  padding-bottom: clamp(140px, 22vw, 240px);
+}
+.live-stage-shell.is-fullscreen .stage.live-stage .stage-presenter {
+  width: min(220px, 22vw);
+  bottom: 14px;
+}
+.live-stage-shell.is-fullscreen .stage.live-stage .stage-body {
+  padding-bottom: clamp(170px, 20vw, 280px);
+}
+@media (max-width: 700px) {
+  .stage.live-stage .stage-presenter { width: min(150px, 38vw); bottom: 6px; }
+  .stage.live-stage .stage-body { padding-bottom: 170px; }
+}
+.stage-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,248,240,0.30) 0%, rgba(255,248,240,0.45) 45%, rgba(255,248,240,0.62) 100%);
+}

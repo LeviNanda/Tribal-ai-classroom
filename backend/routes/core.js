@@ -195,7 +195,7 @@ async function loadLive(id) {
   const s = await Session.findOne({ classroom_id: id, ended_at: null }).sort({ id: -1 }).lean();
   const all = await Lesson.find({ module_id: c.module_id }).sort({ position: 1, id: 1 }).lean();
   const picked = Array.isArray(c.topic_ids) && c.topic_ids.length ? all.filter(l => c.topic_ids.includes(l.id)) : all;
-  const lessons = picked.map(l => ({ ...l, hasSantaliAudio: !!l.santali_audio_key }));
+  const lessons = picked.map(l => ({ ...l, hasSantaliAudio: !!l.santali_audio_key, santaliAudioName: l.santali_audio_name || '' }));
   const participants = s ? (await Interaction.distinct('user_id', { session_id: s.id })).length : 0;
   return { classroom: { ...c, module: mod?.title || null }, session: s || null, lessons, participants };
 }

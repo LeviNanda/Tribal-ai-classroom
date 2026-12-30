@@ -9,6 +9,90 @@ import { useConfirm, useToast } from '../ui.jsx';
 
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
+const BG_SETS = {
+  fun_with_family_and_friends: ['fun_1', 'fun_2'],
+  playing_together: ['playing_1', 'playing_2', 'playing_3'],
+  activities_relationships_and_household_chores: ['activities_1', 'activities_2'],
+  helping_one_another: ['helping_1', 'helping_2', 'helping_3'],
+  having_fun_together_and_different_types_of_families: ['family_1', 'family_2'],
+  singing_together: ['singing_1', 'singing_2'],
+};
+const BG_EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
+
+function pickBgSet(audioName) {
+  const base = String(audioName || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!base) return [];
+  for (const [key, imgs] of Object.entries(BG_SETS)) {
+    if (base === key || base.startsWith(key) || key.startsWith(base)) return imgs;
+  }
+  for (const [key, imgs] of Object.entries(BG_SETS)) {
+    if (base.includes(key) || key.includes(base)) return imgs;
+  }
+  return [];
+}
+
+function StageBackground({ audioRef: aRef, audioName }) {
+  const [resolved, setResolved] = useState([]);
+  const [idx, setIdx] = useState(0);
+  const names = pickBgSet(audioName);
+  const namesKey = names.join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    setResolved([]);
+    setIdx(0);
+    if (!names.length) return;
+    Promise.all(names.map((name) => new Promise((resolve) => {
+      let i = 0;
+      const tryNext = () => {
+        if (i >= BG_EXTS.length) { resolve(null); return; }
+        const url = '/stage/' + name + BG_EXTS[i++];
+        const img = new Image();
+        img.onload = () => resolve(url);
+        img.onerror = () => tryNext();
+        img.src = url;
+      };
+      tryNext();
+    }))).then((urls) => {
+      if (!cancelled) setResolved(urls.filter(Boolean));
+    });
+    return () => { cancelled = true; };
+  }, [namesKey]);
+
+  useEffect(() => {
+    if (!resolved.length) return;
+    const tick = () => {
+      const a = aRef?.current;
+      const dur = Number(a?.duration);
+      const cur = Number(a?.currentTime);
+      if (!dur || !isFinite(dur) || dur <= 0 || !isFinite(cur)) return;
+      const seg = dur / resolved.length;
+      const next = Math.min(resolved.length - 1, Math.max(0, Math.floor(cur / seg)));
+      setIdx(next);
+    };
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [resolved, aRef]);
+
+  if (!resolved.length) {
+    return <div className="stage-bg stage-bg--plain" aria-hidden="true" />;
+  }
+
+  return (
+    <div className="stage-bg" aria-hidden="true">
+      {resolved.map((url, i) => (
+        <div
+          key={url}
+          className={'stage-bg-slide' + (i === idx ? ' is-active' : '')}
+          style={{ backgroundImage: `url(${url})` }}
+        />
+      ))}
+      <div className="stage-bg-scrim" aria-hidden="true" />
+    </div>
+  );
+}
+
 export default function Live() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -306,9 +390,11 @@ export default function Live() {
 
   const showTapToPlay = !!(needsTap && (lesson?.hasSantaliAudio || (!isSantali && lesson?.content)));
 
+
   const Stage = ({ fullscreenMode = false }) => (
     <div className={'live-stage-shell' + (fullscreenMode ? ' is-fullscreen' : '')}>
       <div className={'stage live-stage' + (speaking ? ' is-speaking' : '')}>
+        <StageBackground audioRef={audioRef} audioName={lesson?.santaliAudioName || lesson?.santali_audio_name || ''} active={!!speaking} />
         {/* AI HOOK: replace with presenter video/avatar stream */}
         <Presenter presenterId={c.presenter} meta={meta} speaking={speaking} />
         <div className="stage-body">
