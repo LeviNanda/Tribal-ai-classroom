@@ -56,7 +56,7 @@ export default function Shell({ children, active }) {
       <nav id="nav-sidebar" aria-label="Main navigation">
         <div className="nav-top">
           <a className="brand" href="#/home" aria-label="Tribal AI Classroom home" onClick={(e) => { e.preventDefault(); setDrawerOpen(false); navigate('/home'); }}>
-            <img className="brand-emc" src="/img/emc.png" alt="EMC" width="45" height="26" loading="eager" decoding="async" />
+            <img className="brand-logo" src="/img/santali-logo.svg" alt="Santali AI Classroom logo" width="48" height="48" loading="eager" decoding="async" />
             <span className="brand-text">TRIBAL LEARNING<br />MANAGEMENT SYSTEM</span>
           </a>
         </div>
