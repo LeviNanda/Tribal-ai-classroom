@@ -1,11 +1,13 @@
 import os, tempfile, threading
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks, Depends, Header
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from .engine import Engine
 from .teach import Classroom, select_sections, plan_lesson
 from .stt import transcribe, STTError
 from . import translate as translator
+from . import h5_store
 
 class LessonRequest(BaseModel):
     book_id: str
@@ -28,6 +30,8 @@ class TranslateRequest(BaseModel):
     texts: list[str] = Field(min_length=1, max_length=100)
     source_lang: str = "ory_Orya"
     target_lang: str = "sat_Olck"
+    book_id: Optional[str] = None
+    section_ids: list[str] = []
 
 MAX_MB = int(os.getenv("M2_MAX_UPLOAD_MB", "200"))
 
@@ -45,11 +49,41 @@ def create_app(engine=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True, "service": "model2", "llm": eng.llm.status(), "translator": translator.status(eng.llm)}
+        return {
+            "ok": True,
+            "service": "model2",
+            "llm": eng.llm.status(),
+            "translator": translator.status(eng.llm),
+            "h5": h5_store.status(),
+        }
 
     @app.post("/translate", dependencies=[Depends(auth)])
     def translate_endpoint(req: TranslateRequest):
-        return translator.translate_texts(req.texts, eng.llm, req.source_lang, req.target_lang)
+        out = translator.translate_texts(req.texts, eng.llm, req.source_lang, req.target_lang)
+        if out.get("translated") and req.book_id and req.section_ids:
+            try:
+                b = eng.store.book(req.book_id)
+                tr_map = dict(zip(req.section_ids, out.get("texts") or []))
+                h5_store.save_book_h5(eng.store.book_dir(req.book_id), b, translations=tr_map, embedder=eng.index.embedder)
+            except Exception:
+                pass
+        return out
+
+    @app.get("/books/{book_id}/h5", dependencies=[Depends(auth)])
+    def book_h5_info(book_id: str):
+        book(book_id)
+        return h5_store.inspect_book_h5(eng.store.book_dir(book_id))
+
+    @app.get("/books/{book_id}/export-h5", dependencies=[Depends(auth)])
+    def book_h5_export(book_id: str):
+        b = book(book_id)
+        d = eng.store.book_dir(book_id)
+        path = h5_store.h5_path(d)
+        if not path.exists():
+            h5_store.save_book_h5(d, b, embedder=eng.index.embedder)
+        if not path.exists():
+            raise HTTPException(404, "HDF5 file could not be generated")
+        return FileResponse(str(path), media_type="application/x-hdf5", filename=f"{book_id}.h5")
 
     def book(book_id):
         try:
@@ -73,6 +107,10 @@ def create_app(engine=None):
         try:
             with ocr_lock, lock:
                 b = eng.prepare_chapter(book_id, number, (first_page, last_page) if first_page else None)
+                try:
+                    h5_store.save_book_h5(eng.store.book_dir(book_id), b, embedder=eng.index.embedder)
+                except Exception:
+                    pass
         except ValueError as e:
             raise HTTPException(422, str(e))
         return next(c for c in b["chapters"] if c["number"] == number)

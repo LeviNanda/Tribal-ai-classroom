@@ -73,12 +73,12 @@ async function request(method, path, { body, headers, timeoutMs } = {}) {
 
 async function health() {
   const cfg = getConfig();
-  if (!cfg.configured) return { configured: false, reachable: false, llm: null, translator: null };
+  if (!cfg.configured) return { configured: false, reachable: false, llm: null, translator: null, h5: null };
   try {
     const data = await request('GET', '/health', { timeoutMs: 4000 });
-    return { configured: true, reachable: !!data?.ok, llm: data?.llm || null, translator: data?.translator || null };
+    return { configured: true, reachable: !!data?.ok, llm: data?.llm || null, translator: data?.translator || null, h5: data?.h5 || null };
   } catch (e) {
-    return { configured: true, reachable: false, llm: null, translator: null, error: e.message };
+    return { configured: true, reachable: false, llm: null, translator: null, h5: null, error: e.message };
   }
 }
 
@@ -115,11 +115,39 @@ const putSectionText = (bookId, sectionId, text) =>
     timeoutMs: 60000
   });
 
-const translateTexts = ({ texts, sourceLang = 'ory_Orya', targetLang = 'sat_Olck' }) =>
+const translateTexts = ({ texts, sourceLang = 'ory_Orya', targetLang = 'sat_Olck', bookId, sectionIds = [] }) =>
   request('POST', '/translate', {
-    body: { texts, source_lang: sourceLang, target_lang: targetLang },
+    body: {
+      texts,
+      source_lang: sourceLang,
+      target_lang: targetLang,
+      book_id: bookId || undefined,
+      section_ids: sectionIds
+    },
     timeoutMs: Math.max(getConfig().timeoutMs, 180000)
   });
+
+const getH5Info = (bookId) => request('GET', `/books/${encodeURIComponent(bookId)}/h5`, { timeoutMs: 30000 });
+
+async function exportH5(bookId) {
+  const cfg = getConfig();
+  if (!cfg.configured) {
+    throw Object.assign(
+      new Error('Model 2 teaching engine is not configured. Set MODEL2_BASE_URL on the backend.'),
+      { status: 503, code: 'MODEL2_NOT_CONFIGURED' }
+    );
+  }
+  const res = await fetch(`${cfg.baseUrl}/books/${encodeURIComponent(bookId)}/export-h5`, {
+    method: 'GET',
+    headers: authHeaders(cfg.apiKey),
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data?.detail || data?.error || `Could not export .h5 (${res.status}).`), { status: res.status });
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
 
 const startSession = ({ model2BookId, chapterIds = [], sectionIds = [], language, includeActivities = false }) =>
   request('POST', '/sessions', {
@@ -148,6 +176,8 @@ module.exports = {
   patchTitles,
   putSectionText,
   translateTexts,
+  getH5Info,
+  exportH5,
   startSession,
   getSession,
   nextStep,

@@ -221,7 +221,9 @@ async function importPreparedChapter({ book, subj, classNo, number, chapter, req
       const tr = await m2.translateTexts({
         texts: sections.map(s => String(s.text || '').trim()),
         sourceLang: 'ory_Orya',
-        targetLang: 'sat_Olck'
+        targetLang: 'sat_Olck',
+        bookId: book.model2_book_id,
+        sectionIds: sections.map(s => String(s.id || ''))
       });
       if (tr?.translated && Array.isArray(tr.texts) && tr.texts.length === sections.length) {
         translatedTexts = tr.texts;
@@ -426,6 +428,34 @@ router.post('/books/:id/chapters/:number/auto-teach', auth, teacherOnly, h(async
     translationProvider: importInfo?.translationProvider || null,
     translationError: importInfo?.translationError || null
   });
+}));
+
+/* ---------- HDF5 (.h5) knowledge file inspection & download ---------- */
+router.get('/books/:id/h5', auth, teacherOnly, h(async (req, res) => {
+  const scope = await getBookScope(req.params.id, req.user.schoolId);
+  if (scope.error) return res.status(scope.error.status).json({ error: scope.error.message });
+  if (!scope.book.model2_book_id) return res.json({ exists: false, size_bytes: 0, chapters: 0, sections: 0, ol_chiki_sections: 0 });
+  try {
+    return res.json(await m2.getH5Info(scope.book.model2_book_id));
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
+}));
+
+router.get('/books/:id/export-h5', auth, teacherOnly, h(async (req, res) => {
+  const scope = await getBookScope(req.params.id, req.user.schoolId);
+  if (scope.error) return res.status(scope.error.status).json({ error: scope.error.message });
+  if (!scope.book.model2_book_id) return res.status(400).json({ error: 'Extract chapters from this book first.' });
+  try {
+    const buf = await m2.exportH5(scope.book.model2_book_id);
+    const safeName = String(scope.book.title || `book-${scope.book.id}`).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80);
+    res.setHeader('Content-Type', 'application/x-hdf5');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.h5"`);
+    res.setHeader('Content-Length', buf.length);
+    return res.send(buf);
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
 }));
 
 /* ---------- Start interactive Model 2 AI teaching session ---------- */

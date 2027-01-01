@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, getToken } from '../api.js';
 import { useToast } from '../ui.jsx';
 
 const OCR_OPTIONS = [
@@ -306,6 +306,30 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
     return autoTeachChapter(preparedChapter.number, { useSelectedSections: true });
   };
 
+  const downloadH5 = async () => {
+    try {
+      const r = await fetch(`/api/model2/books/${book.id}/export-h5`, {
+        headers: { Authorization: 'Bearer ' + getToken() }
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.error || 'Could not download .h5 file.');
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${String(book.title || 'book').replace(/[^a-zA-Z0-9._-]+/g, '_')}.h5`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Downloaded .h5 file.');
+    } catch (e) {
+      toast(e.message || 'Could not download .h5 file.');
+    }
+  };
+
   const outline = data?.outline || [];
   const preparedSet = new Set((data?.preparedChapters || []).map(Number));
   const importedMap = data?.importedModules || {};
@@ -359,6 +383,11 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
             <button type="button" className="btn ghost" onClick={() => setManualOpen(v => !v)} disabled={!data?.model2BookId}>
               {manualOpen ? 'Hide manual pages' : 'Enter PDF pages manually'}
             </button>
+            {(data?.preparedChapters || []).length > 0 ? (
+              <button type="button" className="btn ghost" onClick={downloadH5}>
+                Download .h5
+              </button>
+            ) : null}
           </div>
 
           {error ? <div className="m2-banner err" role="alert"><span>{error}</span></div> : null}
