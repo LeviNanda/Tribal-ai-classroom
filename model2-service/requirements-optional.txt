@@ -5,3 +5,5 @@ transformers            # M2_STT=indic (Odia, Santali)
 torch
 torchaudio
 onnxruntime             # used by the IndicConformer model code
+sentencepiece           # Odia -> Santali (Ol Chiki) IndicTrans2 (.pth / HF weights)
+IndicTransToolkit       # IndicProcessor for AI4Bharat IndicTrans2

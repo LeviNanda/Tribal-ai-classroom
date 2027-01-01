@@ -73,12 +73,12 @@ async function request(method, path, { body, headers, timeoutMs } = {}) {
 
 async function health() {
   const cfg = getConfig();
-  if (!cfg.configured) return { configured: false, reachable: false, llm: null };
+  if (!cfg.configured) return { configured: false, reachable: false, llm: null, translator: null };
   try {
     const data = await request('GET', '/health', { timeoutMs: 4000 });
-    return { configured: true, reachable: !!data?.ok, llm: data?.llm || null };
+    return { configured: true, reachable: !!data?.ok, llm: data?.llm || null, translator: data?.translator || null };
   } catch (e) {
-    return { configured: true, reachable: false, llm: null, error: e.message };
+    return { configured: true, reachable: false, llm: null, translator: null, error: e.message };
   }
 }
 
@@ -115,6 +115,12 @@ const putSectionText = (bookId, sectionId, text) =>
     timeoutMs: 60000
   });
 
+const translateTexts = ({ texts, sourceLang = 'ory_Orya', targetLang = 'sat_Olck' }) =>
+  request('POST', '/translate', {
+    body: { texts, source_lang: sourceLang, target_lang: targetLang },
+    timeoutMs: Math.max(getConfig().timeoutMs, 180000)
+  });
+
 const startSession = ({ model2BookId, chapterIds = [], sectionIds = [], language, includeActivities = false }) =>
   request('POST', '/sessions', {
     body: {
@@ -141,6 +147,7 @@ module.exports = {
   prepareChapter,
   patchTitles,
   putSectionText,
+  translateTexts,
   startSession,
   getSession,
   nextStep,

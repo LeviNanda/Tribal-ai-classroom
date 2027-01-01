@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from .engine import Engine
 from .teach import Classroom, select_sections, plan_lesson
 from .stt import transcribe, STTError
+from . import translate as translator
 
 class LessonRequest(BaseModel):
     book_id: str
@@ -23,6 +24,11 @@ class Titles(BaseModel):
     """Teacher corrections: {chapter or section id: new title}."""
     titles: dict[str, str]
 
+class TranslateRequest(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=100)
+    source_lang: str = "ory_Orya"
+    target_lang: str = "sat_Olck"
+
 MAX_MB = int(os.getenv("M2_MAX_UPLOAD_MB", "200"))
 
 def create_app(engine=None):
@@ -39,7 +45,11 @@ def create_app(engine=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True, "service": "model2", "llm": eng.llm.status()}
+        return {"ok": True, "service": "model2", "llm": eng.llm.status(), "translator": translator.status(eng.llm)}
+
+    @app.post("/translate", dependencies=[Depends(auth)])
+    def translate_endpoint(req: TranslateRequest):
+        return translator.translate_texts(req.texts, eng.llm, req.source_lang, req.target_lang)
 
     def book(book_id):
         try:

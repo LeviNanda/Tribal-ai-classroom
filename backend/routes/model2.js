@@ -201,30 +201,8 @@ router.put('/books/:id/sections/:sectionId/text', auth, teacherOnly, h(async (re
   }
 }));
 
-/* ---------- Save extracted chapter/sections into MongoDB (Module + Lesson) ---------- */
-router.post('/books/:id/chapters/:number/import-lesson', auth, teacherOnly, h(async (req, res) => {
-  const scope = await getBookScope(req.params.id, req.user.schoolId);
-  if (scope.error) return res.status(scope.error.status).json({ error: scope.error.message });
-  const { book, subj, classNo } = scope;
-  const number = Number(req.params.number);
-  if (!Number.isInteger(number) || number < 1) return res.status(400).json({ error: 'Invalid chapter number.' });
-  if (!book.model2_book_id) return res.status(400).json({ error: 'Extract chapters from this book first.' });
-  if (!subj || !Number.isInteger(classNo) || classNo <= 0) {
-    return res.status(400).json({ error: 'This book needs a numbered class and subject before saving lessons.' });
-  }
-
-  let remote;
-  try {
-    remote = await m2.getBook(book.model2_book_id, { includeText: true });
-  } catch (e) {
-    return sendM2Error(res, e);
-  }
-
-  const chapter = (remote.chapters || []).find(c => Number(c.number) === number);
-  if (!chapter) return res.status(404).json({ error: 'Prepare this chapter first before saving it as a lesson.' });
-
-  const requestedIds = Array.isArray(req.body?.sectionIds) ? new Set(req.body.sectionIds.map(String)) : null;
-  const includeActivities = !!req.body?.includeActivities;
+/* ---------- Helper: save prepared chapter sections into MongoDB (with optional auto Odia -> Ol Chiki) ---------- */
+async function importPreparedChapter({ book, subj, classNo, number, chapter, requestedIds, includeActivities, titleOverride, autoTranslateToOlChiki }) {
   const sections = (chapter.sections || []).filter(s => {
     if (requestedIds && requestedIds.size) return requestedIds.has(String(s.id));
     if (s.kind === 'teacher_note') return false;
@@ -232,11 +210,32 @@ router.post('/books/:id/chapters/:number/import-lesson', auth, teacherOnly, h(as
   }).filter(s => clean(s.text).length > 0);
 
   if (!sections.length) {
-    return res.status(400).json({ error: 'Select at least one section with readable text to save.' });
+    throw Object.assign(new Error('Select at least one section with readable text to save.'), { status: 400 });
+  }
+
+  let translatedTexts = null;
+  let translationProvider = '';
+  let translationError = null;
+  if (autoTranslateToOlChiki) {
+    try {
+      const tr = await m2.translateTexts({
+        texts: sections.map(s => String(s.text || '').trim()),
+        sourceLang: 'ory_Orya',
+        targetLang: 'sat_Olck'
+      });
+      if (tr?.translated && Array.isArray(tr.texts) && tr.texts.length === sections.length) {
+        translatedTexts = tr.texts;
+        translationProvider = tr.provider || '';
+      } else {
+        translationError = tr?.error || 'Auto-translation is not available right now.';
+      }
+    } catch (e) {
+      translationError = e.message || 'Auto-translation failed.';
+    }
   }
 
   const subjectName = clean(subj.name);
-  const chapterTitle = clean(req.body?.title || chapter.title) || `Chapter ${number}`;
+  const chapterTitle = clean(titleOverride || chapter.title) || `Chapter ${number}`;
 
   let mod = await Module.findOne({ class_no: classNo, subject: subjectName, chapter_no: number });
   if (!mod) {
@@ -261,22 +260,30 @@ router.post('/books/:id/chapters/:number/import-lesson', auth, teacherOnly, h(as
   for (let i = 0; i < sections.length; i++) {
     const s = sections[i];
     const title = clean(s.title) || `Topic ${i + 1}`;
-    const content = String(s.text || '').trim();
+    const originalText = String(s.text || '').trim();
+    const olChikiText = translatedTexts ? String(translatedTexts[i] || '').trim() : '';
+    const content = olChikiText || originalText;
     const hit = byTitle.get(title.toLowerCase());
+    const fields = {
+      title,
+      content,
+      odia_content: originalText,
+      ...(olChikiText ? { ol_chiki_content: olChikiText, translation_provider: translationProvider } : {})
+    };
     if (hit) {
-      await Lesson.updateOne({ id: hit.id }, { $set: { title, content } });
-      saved.push({ id: hit.id, title, position: hit.position, updated: true });
+      await Lesson.updateOne({ id: hit.id }, { $set: fields });
+      saved.push({ id: hit.id, title, position: hit.position, updated: true, hasOlChiki: !!olChikiText, olChikiText, originalText });
     } else {
       maxPos += 1;
-      const created = await Lesson.create({ module_id: mod.id, position: maxPos, title, content });
-      saved.push({ id: created.id, title: created.title, position: created.position, updated: false });
+      const created = await Lesson.create({ module_id: mod.id, position: maxPos, ...fields });
+      saved.push({ id: created.id, title: created.title, position: created.position, updated: false, hasOlChiki: !!olChikiText, olChikiText, originalText });
     }
   }
 
   const importedModules = { ...(book.model2_imported_modules || {}), [String(number)]: mod.id };
   await Book.updateOne({ id: book.id }, { $set: { model2_imported_modules: importedModules, model2_updated_at: new Date() } });
 
-  res.json({
+  return {
     ok: true,
     moduleId: mod.id,
     classNo,
@@ -284,7 +291,140 @@ router.post('/books/:id/chapters/:number/import-lesson', auth, teacherOnly, h(as
     chapterNo: number,
     title: mod.title,
     lessonsCount: saved.length,
+    translated: !!translatedTexts,
+    translationProvider: translationProvider || null,
+    translationError,
     lessons: saved
+  };
+}
+
+/* ---------- Save extracted chapter/sections into MongoDB (Module + Lesson) ---------- */
+router.post('/books/:id/chapters/:number/import-lesson', auth, teacherOnly, h(async (req, res) => {
+  const scope = await getBookScope(req.params.id, req.user.schoolId);
+  if (scope.error) return res.status(scope.error.status).json({ error: scope.error.message });
+  const { book, subj, classNo } = scope;
+  const number = Number(req.params.number);
+  if (!Number.isInteger(number) || number < 1) return res.status(400).json({ error: 'Invalid chapter number.' });
+  if (!book.model2_book_id) return res.status(400).json({ error: 'Extract chapters from this book first.' });
+  if (!subj || !Number.isInteger(classNo) || classNo <= 0) {
+    return res.status(400).json({ error: 'This book needs a numbered class and subject before saving lessons.' });
+  }
+
+  let remote;
+  try {
+    remote = await m2.getBook(book.model2_book_id, { includeText: true });
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
+
+  const chapter = (remote.chapters || []).find(c => Number(c.number) === number);
+  if (!chapter) return res.status(404).json({ error: 'Prepare this chapter first before saving it as a lesson.' });
+
+  const requestedIds = Array.isArray(req.body?.sectionIds) ? new Set(req.body.sectionIds.map(String)) : null;
+  const includeActivities = !!req.body?.includeActivities;
+  const autoTranslateToOlChiki = req.body?.toOlChiki === true || (req.body?.language === 'sat');
+
+  try {
+    const out = await importPreparedChapter({
+      book, subj, classNo, number, chapter, requestedIds, includeActivities,
+      titleOverride: req.body?.title, autoTranslateToOlChiki
+    });
+    res.json(out);
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
+}));
+
+/* ---------- One-click automatic pipeline: prepare -> translate to Ol Chiki -> save -> start teaching ---------- */
+router.post('/books/:id/chapters/:number/auto-teach', auth, teacherOnly, h(async (req, res) => {
+  const scope = await getBookScope(req.params.id, req.user.schoolId);
+  if (scope.error) return res.status(scope.error.status).json({ error: scope.error.message });
+  const { book, subj, classNo } = scope;
+  const number = Number(req.params.number);
+  if (!Number.isInteger(number) || number < 1) return res.status(400).json({ error: 'Invalid chapter number.' });
+  if (!book.model2_book_id) return res.status(400).json({ error: 'Extract chapters from this book first.' });
+
+  const language = String(req.body?.language || 'sat');
+  if (!SUPPORTED_LANG.has(language)) return res.status(400).json({ error: 'Unsupported teaching language.' });
+  const includeActivities = !!req.body?.includeActivities;
+  const requestedSectionIds = Array.isArray(req.body?.sectionIds) ? req.body.sectionIds.map(String).filter(Boolean) : [];
+  const fp = req.body?.firstPage ? Number(req.body.firstPage) : null;
+  const lp = req.body?.lastPage ? Number(req.body.lastPage) : null;
+
+  let chapter;
+  try {
+    const remote = await m2.getBook(book.model2_book_id, { includeText: true });
+    chapter = (remote.chapters || []).find(c => Number(c.number) === number);
+    if (!chapter || (fp && lp)) {
+      chapter = await m2.prepareChapter(book.model2_book_id, number, { firstPage: fp, lastPage: lp });
+      const nextPrepared = [...new Set([...(book.model2_prepared_chapters || []), number])].sort((a, b) => a - b);
+      await Book.updateOne(
+        { id: book.id },
+        { $set: { model2_status: 'ready', model2_error: null, model2_prepared_chapters: nextPrepared, model2_updated_at: new Date() } }
+      );
+      book.model2_prepared_chapters = nextPrepared;
+    }
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
+
+  // Automatically save extracted chapter (+ auto Ol Chiki translation when teaching in Santali) into MongoDB.
+  let importInfo = null;
+  if (subj && Number.isInteger(classNo) && classNo > 0) {
+    try {
+      importInfo = await importPreparedChapter({
+        book, subj, classNo, number, chapter,
+        requestedIds: requestedSectionIds.length ? new Set(requestedSectionIds) : null,
+        includeActivities,
+        titleOverride: req.body?.title,
+        autoTranslateToOlChiki: language === 'sat'
+      });
+    } catch (e) {
+      // Non-fatal: still let the live AI session run if Mongo lesson import failed on empty filter.
+      importInfo = { ok: false, error: e.message, translated: false, translationProvider: null };
+    }
+  }
+
+  let started;
+  try {
+    started = await m2.startSession({
+      model2BookId: book.model2_book_id,
+      chapterIds: requestedSectionIds.length ? [] : [`ch${number}`],
+      sectionIds: requestedSectionIds,
+      language,
+      includeActivities
+    });
+  } catch (e) {
+    return sendM2Error(res, e);
+  }
+
+  const rec = await Model2Session.create({
+    school_id: req.user.schoolId,
+    user_id: req.user.id,
+    book_id: book.id,
+    model2_book_id: book.model2_book_id,
+    model2_session_id: started.session_id,
+    chapter_number: number,
+    chapter_title: started.plan?.title || chapter.title || `Chapter ${number}`,
+    language: started.plan?.language || language,
+    module_id: importInfo?.moduleId || book.model2_imported_modules?.[String(number)] || null,
+    status: 'active'
+  });
+
+  res.status(201).json({
+    sessionId: rec.id,
+    model2SessionId: rec.model2_session_id,
+    bookId: book.id,
+    bookTitle: book.title,
+    chapterNumber: number,
+    chapterTitle: rec.chapter_title,
+    language: rec.language,
+    plan: started.plan,
+    moduleId: importInfo?.moduleId || null,
+    lessonsCount: importInfo?.lessonsCount || 0,
+    translated: !!importInfo?.translated,
+    translationProvider: importInfo?.translationProvider || null,
+    translationError: importInfo?.translationError || null
   });
 }));
 

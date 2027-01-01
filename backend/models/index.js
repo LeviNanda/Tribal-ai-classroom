@@ -63,6 +63,9 @@ const Lesson = model('Lesson', {
   position: { type: Number, required: true },
   title: { type: String, required: true },
   content: { type: String, default: '' },
+  odia_content: { type: String, default: '' },
+  ol_chiki_content: { type: String, default: '' },
+  translation_provider: { type: String, default: '' },
   santali_audio_key: { type: String, default: '' },
   santali_audio_name: { type: String, default: '' },
   santali_audio_mime: { type: String, default: '' }

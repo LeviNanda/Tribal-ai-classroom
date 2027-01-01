@@ -234,7 +234,7 @@ export default function TextbookLesson() {
                         ) : null}
                       </div>
                     </div>
-                    <div className="m2-bubble-text">{ev.text}</div>
+                    <div className={'m2-bubble-text' + (langCode === 'sat' ? ' m2-olchiki' : '')}>{ev.text}</div>
                     {ev.evaluation ? (
                       <div className="m2-eval-line">
                         <span className={'m2-badge ' + (ev.evaluation.verdict === 'correct' ? 'ready' : ev.evaluation.verdict === 'partial' ? 'busy' : 'warn')}>

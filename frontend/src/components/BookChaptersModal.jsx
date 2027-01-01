@@ -14,13 +14,13 @@ const OCR_OPTIONS = [
 ];
 
 const LANG_OPTIONS = [
+  { value: 'sat', label: 'Santali (Ol Chiki) — auto' },
   { value: 'or', label: 'Odia' },
   { value: 'en', label: 'English' },
-  { value: 'hi', label: 'Hindi' },
-  { value: 'sat', label: 'Santali (experimental)' }
+  { value: 'hi', label: 'Hindi' }
 ];
 
-const ocrToTeachLang = (ocr) => ({ ori: 'or', eng: 'en', hin: 'hi' }[ocr] || 'en');
+const ocrToTeachLang = (ocr) => (ocr === 'ori' ? 'sat' : ({ eng: 'en', hin: 'hi' }[ocr] || 'sat'));
 
 export default function BookChaptersModal({ book, onClose, onBookUpdated, onImported }) {
   const toast = useToast();
@@ -45,7 +45,7 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
 
   const [selectedSectionIds, setSelectedSectionIds] = useState([]);
   const [includeActivities, setIncludeActivities] = useState(false);
-  const [teachLang, setTeachLang] = useState('en');
+  const [teachLang, setTeachLang] = useState('sat');
 
   const [chapterTitleDraft, setChapterTitleDraft] = useState('');
   const [editingSecId, setEditingSecId] = useState(null);
@@ -256,11 +256,15 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
         body: {
           title: chapterTitleDraft.trim() || preparedChapter.title,
           sectionIds: selectedSectionIds,
-          includeActivities
+          includeActivities,
+          language: teachLang,
+          toOlChiki: teachLang === 'sat'
         }
       });
       setImportResult(res);
-      toast(`Saved "${res.title}" (${res.lessonsCount} topics) to Lessons.`);
+      toast(res.translated
+        ? `Saved "${res.title}" (${res.lessonsCount} topics) translated to Ol Chiki.`
+        : `Saved "${res.title}" (${res.lessonsCount} topics) to Lessons.`);
       if (typeof onImported === 'function') onImported(res);
       await fetchOutline({ silent: true });
     } catch (e) {
@@ -271,20 +275,21 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
     }
   };
 
-  const startAiLesson = async () => {
-    if (!preparedChapter) return;
-    if (!selectedSectionIds.length) return toast('Select at least one section to teach.');
+  const autoTeachChapter = async (chNo, { useSelectedSections = false } = {}) => {
     setStarting(true);
     setError('');
     try {
-      const res = await api(`/model2/books/${book.id}/chapters/${preparedChapter.number}/start-session`, {
+      const res = await api(`/model2/books/${book.id}/chapters/${chNo}/auto-teach`, {
         method: 'POST',
         body: {
-          sectionIds: selectedSectionIds,
+          sectionIds: useSelectedSections ? selectedSectionIds : [],
           language: teachLang,
           includeActivities
         }
       });
+      toast(res.translated
+        ? `Chapter ${chNo} converted to Ol Chiki — starting lesson!`
+        : `Starting AI lesson for Chapter ${chNo}!`);
       onClose();
       navigate(`/textbook-lesson/${res.sessionId}`);
     } catch (e) {
@@ -293,6 +298,12 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
     } finally {
       setStarting(false);
     }
+  };
+
+  const startAiLesson = async () => {
+    if (!preparedChapter) return;
+    if (!selectedSectionIds.length) return toast('Select at least one section to teach.');
+    return autoTeachChapter(preparedChapter.number, { useSelectedSections: true });
   };
 
   const outline = data?.outline || [];
@@ -324,12 +335,15 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
               </span>
             </div>
           ) : llm ? (
-            <div className={'m2-banner ' + (llm.enabled ? 'ok' : 'info')}>
-              <b>{llm.enabled ? `AI Mode: ${llm.provider} (${llm.model})` : 'Offline Mode (no LLM key configured)'}</b>
+            <div className={'m2-banner ' + (llm.enabled || service?.translator?.active === 'indictrans2' ? 'ok' : 'info')}>
+              <b>
+                {llm.enabled ? `AI Mode: ${llm.provider} (${llm.model})` : 'Offline Mode (no LLM key configured)'}
+                {service?.translator?.active && service.translator.active !== 'none' ? ` · Ol Chiki translator: ${service.translator.active}` : ''}
+              </b>
               <span>
-                {llm.enabled
-                  ? 'Lessons can be rewritten, translated, and evaluated by meaning using your textbook only.'
-                  : 'Teaching reads extracted textbook sentences with fill-in-the-blank questions. Add GEMINI_API_KEY in model2-service to enable AI lessons.'}
+                {llm.enabled || service?.translator?.active === 'indictrans2'
+                  ? 'Pick a chapter and click Teach Now — OCR, Odia → Santali (Ol Chiki) conversion, saving, and lesson launch happen automatically inside.'
+                  : 'Teaching reads extracted textbook sentences with fill-in-the-blank questions. Add GEMINI_API_KEY (or IndicTrans2 .pth) in Model 2 to enable automatic Ol Chiki lessons.'}
               </span>
             </div>
           ) : null}
@@ -404,6 +418,16 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
                         {busy ? <span className="m2-badge busy">Reading…</span> : null}
                         {!busy && ready ? <span className="m2-badge ready">Extracted</span> : null}
                         {imported ? <span className="m2-badge saved">Saved</span> : null}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          className="m2-quick-teach"
+                          title="Auto-extract, convert to Ol Chiki, save & start teaching immediately"
+                          onClick={(e) => { e.stopPropagation(); if (!starting) autoTeachChapter(num); }}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); if (!starting) autoTeachChapter(num); } }}
+                        >
+                          {starting ? '…' : (teachLang === 'sat' ? 'Teach Ol Chiki →' : 'Teach →')}
+                        </span>
                       </div>
                     </button>
                   );
@@ -488,17 +512,21 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
                       </div>
                       <div className="m2-actions-btns">
                         <button type="button" className="btn ghost" disabled={importing || !selectedSectionIds.length} onClick={importAsLesson}>
-                          {importing ? 'Saving…' : 'Save to Lessons'}
+                          {importing ? (teachLang === 'sat' ? 'Translating & Saving…' : 'Saving…') : (teachLang === 'sat' ? 'Save in Ol Chiki' : 'Save to Lessons')}
                         </button>
                         <button type="button" className="btn" disabled={starting || !selectedSectionIds.length} onClick={startAiLesson}>
-                          {starting ? 'Creating AI Lesson…' : 'Start AI Teaching Lesson'}
+                          {starting ? 'Converting & Starting…' : (teachLang === 'sat' ? 'Teach in Ol Chiki →' : 'Start AI Teaching Lesson')}
                         </button>
                       </div>
                     </div>
 
                     {importResult ? (
                       <div className="m2-banner ok" style={{ marginTop: 10 }}>
-                        <b>Saved "{importResult.title}" ({importResult.lessonsCount} topics) to Class {importResult.classNo} · {importResult.subject}.</b>
+                        <b>
+                          Saved "{importResult.title}" ({importResult.lessonsCount} topics) to Class {importResult.classNo} · {importResult.subject}
+                          {importResult.translated ? ` · Converted to Ol Chiki (${importResult.translationProvider})` : ''}.
+                        </b>
+                        {importResult.translationError ? <span style={{ fontSize: 12 }}>Note: {importResult.translationError}</span> : null}
                         <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                           <button type="button" className="btn ghost" onClick={() => { onClose(); navigate('/classes/new/1'); }}>Open Classroom Wizard</button>
                           <button type="button" className="btn ghost" onClick={() => { onClose(); navigate('/add-chapter'); }}>Manage Topics &amp; Audio</button>
