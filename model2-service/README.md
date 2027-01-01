@@ -1,3 +1,13 @@
+---
+title: Tribal AI Model 2
+emoji: 📚
+colorFrom: yellow
+colorTo: red
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Model 2: Universal AI Teaching Intelligence Engine
 
 Upload a textbook, pick chapters or topics, run an interactive lesson over an API. No training per book.
