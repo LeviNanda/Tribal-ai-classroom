@@ -168,7 +168,16 @@ const Book = model('Book', {
   file_size: { type: Number, required: true },
   page_count: Number,
   uploaded_by: Number,
-  created_at: { type: Date, default: Date.now }
+  created_at: { type: Date, default: Date.now },
+  // Model 2 (textbook OCR + chapter extraction + AI teaching) state
+  model2_book_id: String,
+  model2_status: { type: String, default: 'none' },
+  model2_ocr_lang: String,
+  model2_error: String,
+  model2_outline: { type: [Schema.Types.Mixed], default: [] },
+  model2_prepared_chapters: { type: [Number], default: [] },
+  model2_imported_modules: { type: Schema.Types.Mixed, default: {} },
+  model2_updated_at: Date
 });
 
 const MasterHistory = model('MasterHistory', {
@@ -236,6 +245,23 @@ const AiLessonMessage = model('AiLessonMessage', {
 });
 AiLessonMessage.schema.index({ session_id: 1, id: 1 });
 
+/* ---------- Model 2 interactive teaching sessions (school-scoped) ---------- */
+const Model2Session = model('Model2Session', {
+  school_id: { type: Number, required: true, index: true },
+  user_id: { type: Number, required: true, index: true },
+  book_id: { type: Number, required: true, index: true },
+  model2_book_id: { type: String, required: true },
+  model2_session_id: { type: String, required: true, index: true },
+  chapter_number: { type: Number, required: true },
+  chapter_title: { type: String, default: '' },
+  language: { type: String, default: 'en' },
+  module_id: Number,
+  status: { type: String, enum: ['active', 'finished'], default: 'active' },
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now }
+});
+Model2Session.schema.index({ school_id: 1, updated_at: -1 });
+
 /* ---------- Compound indexes for the hot query paths ---------- */
 User.schema.index({ school_id: 1, role: 1 });
 Classroom.schema.index({ school_id: 1, created_at: -1 });
@@ -252,5 +278,6 @@ module.exports = {
   Counter, nextId,
   School, User, Module, Lesson, Question, Classroom, Session, Interaction, Attempt,
   Class, Subject, ClassSubject, Book, MasterHistory,
-  AiLessonContent, AiLessonSession, AiLessonMessage
+  AiLessonContent, AiLessonSession, AiLessonMessage,
+  Model2Session
 };

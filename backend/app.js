@@ -47,6 +47,7 @@ app.use('/api', require('./routes/core'));
 app.use('/api', master.router);
 app.use('/api', require('./routes/books'));
 app.use('/api/ai', require('./routes/ai'));
+app.use('/api/model2', require('./routes/model2'));
 app.use('/api', require('./routes/chapters'));
 
 // Subject cover files (public images, served at the root like before).

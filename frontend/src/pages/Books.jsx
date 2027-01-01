@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Shell from '../components/Shell.jsx';
 import SubjectCard from '../components/SubjectCard.jsx';
+import BookChaptersModal from '../components/BookChaptersModal.jsx';
 import { ArtEmpty, ArtLoader, PageHead } from '../art.jsx';
 import { api, getToken } from '../api.js';
 import { useConfirm, useToast } from '../ui.jsx';
@@ -31,6 +32,7 @@ export default function Books() {
   const [preview, setPreview] = useState(null);
   const [upload, setUpload] = useState(null);
   const [pdfView, setPdfView] = useState(null);
+  const [chaptersBook, setChaptersBook] = useState(null);
   const replaceRef = useRef(null);
   const replaceId = useRef(null);
   const fileRef = useRef(null);
@@ -298,32 +300,46 @@ export default function Books() {
     );
   }
 
-  const BookRow = ({ b, showClass }) => (
-    <div className="mm-bookrow" role="row">
-      <div className="mm-bookname" role="cell">
-        <div className="mm-pdficon" aria-hidden="true">PDF</div>
-        <div className="mm-bookname-text">
-          <b title={b.title}>{b.title}</b>
-          <small>{b.subject_name || 'Unassigned subject'}</small>
+  const BookRow = ({ b, showClass }) => {
+    const chStatus = b.model2_status || 'none';
+    const chLabel = chStatus === 'processing'
+      ? 'Scanning…'
+      : chStatus === 'needs_pages'
+        ? 'Needs pages'
+        : b.model2_outline_count > 0
+          ? `${b.model2_outline_count} ch · ${b.model2_prepared_count || 0} ready`
+          : '';
+    return (
+      <div className="mm-bookrow" role="row">
+        <div className="mm-bookname" role="cell">
+          <div className="mm-pdficon" aria-hidden="true">PDF</div>
+          <div className="mm-bookname-text">
+            <b title={b.title}>{b.title}</b>
+            <small>
+              {b.subject_name || 'Unassigned subject'}
+              {chLabel ? <span className={'m2-inline-pill ' + chStatus}>{chLabel}</span> : null}
+            </small>
+          </div>
+        </div>
+        <div className="mm-bookmeta mm-bookmeta-stacked" role="cell">
+          <span className="mm-bookmeta-item">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</span>
+          <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
+          <span className="mm-bookmeta-item mm-nowrap">{fmtBytes(b.file_size)}</span>
+          <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
+          <span className="mm-bookmeta-item mm-nowrap">{fmtDate(b.created_at)}</span>
+        </div>
+        <div className="mm-bookmeta-col" role="cell">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</div>
+        <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtBytes(b.file_size)}</div>
+        <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtDate(b.created_at)}</div>
+        <div className="mm-row-actions" role="cell">
+          <button type="button" className="btn" onClick={() => setChaptersBook(b)}>Chapters</button>
+          <button type="button" className="btn ghost" onClick={() => viewBook(b.id)}>View PDF</button>
+          <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
+          <button type="button" className="btn ghost danger" onClick={() => deleteBook(b.id)}>Delete</button>
         </div>
       </div>
-      <div className="mm-bookmeta mm-bookmeta-stacked" role="cell">
-        <span className="mm-bookmeta-item">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</span>
-        <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
-        <span className="mm-bookmeta-item mm-nowrap">{fmtBytes(b.file_size)}</span>
-        <span className="mm-bookmeta-sep" aria-hidden="true">•</span>
-        <span className="mm-bookmeta-item mm-nowrap">{fmtDate(b.created_at)}</span>
-      </div>
-      <div className="mm-bookmeta-col" role="cell">{showClass ? (b.class_name || 'Unassigned') : (b.subject_name || '—')}</div>
-      <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtBytes(b.file_size)}</div>
-      <div className="mm-bookmeta-col mm-nowrap" role="cell">{fmtDate(b.created_at)}</div>
-      <div className="mm-row-actions" role="cell">
-        <button type="button" className="btn ghost" onClick={() => viewBook(b.id)}>View PDF</button>
-        <button type="button" className="btn ghost" onClick={() => { replaceId.current = b.id; replaceRef.current?.click(); }}>Replace</button>
-        <button type="button" className="btn ghost danger" onClick={() => deleteBook(b.id)}>Delete</button>
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <Shell active="books">
@@ -462,6 +478,14 @@ export default function Books() {
             </div>
           </div>
         </div>
+      )}
+
+      {chaptersBook && (
+        <BookChaptersModal
+          book={chaptersBook}
+          onClose={() => setChaptersBook(null)}
+          onBookUpdated={() => load().catch(() => {})}
+        />
       )}
 
       {pdfView && (

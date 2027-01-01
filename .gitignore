@@ -8,3 +8,9 @@ backend/uploads/
 
 # React frontend
 frontend/dist/
+
+# Model 2 Python microservice
+model2-service/.venv/
+model2-service/data/
+model2-service/__pycache__/
+model2-service/**/__pycache__/

@@ -18,6 +18,7 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Master = lazy(() => import('./pages/Master.jsx'));
 const Books = lazy(() => import('./pages/Books.jsx'));
 const AiTeacher = lazy(() => import('./pages/AiTeacher.jsx'));
+const TextbookLesson = lazy(() => import('./pages/TextbookLesson.jsx'));
 const AddChapter = lazy(() => import('./pages/AddChapter.jsx'));
 
 function Protected() {
@@ -64,6 +65,7 @@ export default function App() {
                 <Route path="/master" element={<Master />} />
                 <Route path="/books" element={<Books />} />
                 <Route path="/ai-teacher" element={<AiTeacher />} />
+                <Route path="/textbook-lesson/:sid" element={<TextbookLesson />} />
                 <Route path="/add-chapter" element={<AddChapter />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/home" replace />} />

@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const path = require('path');
 const { Book, Class, Subject, ClassSubject, User } = require('../models');
 const storage = require('../storage');
@@ -22,7 +22,11 @@ async function decorate(books) {
       file_name: b.file_name, file_size: b.file_size, page_count: b.page_count, created_at: b.created_at,
       class_id: cs.class_id ?? null, class_name: cById[cs.class_id]?.name ?? null,
       subject_id: cs.subject_id ?? null, subject_name: sById[cs.subject_id]?.name ?? null,
-      class_subject_id: b.class_subject_id
+      class_subject_id: b.class_subject_id,
+      model2_status: b.model2_status || 'none',
+      model2_outline_count: Array.isArray(b.model2_outline) ? b.model2_outline.length : 0,
+      model2_prepared_count: Array.isArray(b.model2_prepared_chapters) ? b.model2_prepared_chapters.length : 0,
+      model2_imported_count: b.model2_imported_modules ? Object.keys(b.model2_imported_modules).length : 0
     };
   });
 }

@@ -1,0 +1,7 @@
+# None of these were executed in the delivered test run.
+sentence-transformers   # M2_EMBEDDER=e5
+faster-whisper          # M2_STT=whisper (en/hi only)
+transformers            # M2_STT=indic (Odia, Santali)
+torch
+torchaudio
+onnxruntime             # used by the IndicConformer model code

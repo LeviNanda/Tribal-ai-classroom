@@ -350,3 +350,166 @@ test('Santali AI teacher foundation: approved lesson session flow is school-scop
   const unapproved = await post(tokenA, '/ai/sessions', { classSubjectId: cs.id, moduleId: moduleA.id, lessonId: lessonIds[1] });
   assert.equal(unapproved.status, 404);
 });
+
+test('Model 2 textbook extraction, import to Module/Lesson, and interactive session flow', async () => {
+  const http = require('node:http');
+  const storage = require('../storage');
+  const m2State = {
+    bookId: 'abcdef012345',
+    chapters: [],
+    sessions: {}
+  };
+  const sampleChapter = {
+    number: 2,
+    id: 'ch2',
+    title: 'Clean Water',
+    start: 12,
+    end: 16,
+    sections: [
+      { id: 'ch2.s1', level: 1, kind: 'content', title: 'Why Water Matters', pages: [12, 13], text: 'Water keeps every living thing healthy. Clean drinking water prevents illness and helps children grow strong.' },
+      { id: 'ch2.s2', level: 1, kind: 'teacher_note', title: 'Note for Teachers', pages: [16], text: 'Ask students where they get water at home.' }
+    ]
+  };
+
+  const mockM2 = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf8');
+      const url = new URL(req.url, 'http://127.0.0.1');
+      const json = (code, obj) => {
+        res.writeHead(code, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(obj));
+      };
+      if (url.pathname === '/health') return json(200, { ok: true, llm: { enabled: true, provider: 'gemini', model: 'gemini-2.5-flash' } });
+      if (req.method === 'POST' && url.pathname === '/books') return json(202, { book_id: m2State.bookId, status: 'processing' });
+      if (req.method === 'GET' && url.pathname === `/books/${m2State.bookId}`) {
+        return json(200, {
+          id: m2State.bookId,
+          status: m2State.chapters.length ? 'ready' : 'outline',
+          language: 'eng',
+          pages: 40,
+          outline: [{ number: 2, title: 'Clean Water', printed: 9 }],
+          chapters: m2State.chapters,
+          low_text_pages: [],
+          unlocated_chapters: []
+        });
+      }
+      if (req.method === 'POST' && url.pathname === `/books/${m2State.bookId}/chapters/2/prepare`) {
+        m2State.chapters = [sampleChapter];
+        return json(200, sampleChapter);
+      }
+      if (req.method === 'POST' && url.pathname === '/sessions') {
+        const sid = 'sess12345678';
+        m2State.sessions[sid] = {
+          id: sid,
+          book_id: m2State.bookId,
+          state: 'teaching',
+          step: 0,
+          sentence: -1,
+          plan: { title: 'Clean Water', language: 'en', steps: [{ section_id: 'ch2.s1', title: 'Why Water Matters', pages: [12], sentences: ['Water keeps every living thing healthy.'], questions: [], llm_generated: true }] },
+          history: []
+        };
+        return json(200, { session_id: sid, plan: m2State.sessions[sid].plan });
+      }
+      const sm = url.pathname.match(/^\/sessions\/([^/]+)(?:\/(next|answer|doubt|recap))?$/);
+      if (sm) {
+        const s = m2State.sessions[sm[1]];
+        if (!s) return json(404, { detail: 'Unknown session' });
+        if (!sm[2]) return json(200, s);
+        if (sm[2] === 'next') {
+          const ev = { type: 'dialogue', text: 'Water keeps every living thing healthy.', language: 'en', expects_response: false, pages: [12] };
+          s.history.push(ev);
+          return json(200, ev);
+        }
+        if (sm[2] === 'doubt') {
+          const ev = { type: 'doubt_answer', text: 'Clean water prevents illness.', language: 'en', expects_response: false, grounded: true, sources: [{ page: 12, section_id: 'ch2.s1' }] };
+          s.history.push(ev);
+          return json(200, ev);
+        }
+        if (sm[2] === 'answer') {
+          const ev = { type: 'feedback', text: 'Well done!', evaluation: { verdict: 'correct', method: 'llm', needs_review: false } };
+          s.history.push(ev);
+          return json(200, ev);
+        }
+        if (sm[2] === 'recap') {
+          s.state = 'finished';
+          const ev = { type: 'recap', text: 'Today we learned about clean water.', topics: ['Why Water Matters'], score: { asked: 0, correct: 0 }, doubts: [], revise: [] };
+          s.history.push(ev);
+          return json(200, ev);
+        }
+      }
+      if (req.method === 'PATCH' && bodyStr) return json(200, { ok: true });
+      return json(404, { detail: 'Not found' });
+    });
+  });
+
+  await new Promise(resolve => mockM2.listen(0, '127.0.0.1', resolve));
+  const prevUrl = process.env.MODEL2_BASE_URL;
+  process.env.MODEL2_BASE_URL = 'http://127.0.0.1:' + mockM2.address().port;
+
+  try {
+    const cs = await models.ClassSubject.findOne({ class_id: classA.id, subject_id: subjectA.id }).lean();
+    const pdfKey = 'm2-test-book.pdf';
+    const pdfPath = path.join(__dirname, '..', 'uploads', 'books', pdfKey);
+    fs.mkdirSync(path.dirname(pdfPath), { recursive: true });
+    fs.writeFileSync(pdfPath, '%PDF-1.4\n%test\n');
+    const book = await models.Book.create({
+      school_id: schoolA.id, class_subject_id: cs.id, title: 'Class 5 Science Book',
+      file_key: pdfKey, file_name: 'science5.pdf', file_size: 16, uploaded_by: teacherA.id
+    });
+
+    const st = await (await authed(tokenA, '/model2/status')).json();
+    assert.equal(st.reachable, true);
+    assert.equal(st.llm.provider, 'gemini');
+
+    const extR = await post(tokenA, `/model2/books/${book.id}/extract`, { ocrLang: 'eng' });
+    assert.equal(extR.status, 202);
+    const ext = await extR.json();
+    assert.equal(ext.model2BookId, m2State.bookId);
+
+    const outR = await authed(tokenA, `/model2/books/${book.id}/outline`);
+    assert.equal(outR.status, 200);
+    const out = await outR.json();
+    assert.equal(out.outline.length, 1);
+
+    const prepR = await post(tokenA, `/model2/books/${book.id}/chapters/2/prepare`, {});
+    assert.equal(prepR.status, 200);
+    assert.equal((await prepR.json()).chapter.title, 'Clean Water');
+
+    // Cross-school access is blocked
+    const foreignOut = await authed(tokenB, `/model2/books/${book.id}/outline`);
+    assert.equal(foreignOut.status, 404);
+
+    // Import into MongoDB Module + Lesson (teacher_note excluded)
+    const impR = await post(tokenA, `/model2/books/${book.id}/chapters/2/import-lesson`, { includeActivities: false });
+    assert.equal(impR.status, 200);
+    const imp = await impR.json();
+    assert.equal(imp.lessonsCount, 1);
+    assert.equal(imp.lessons[0].title, 'Why Water Matters');
+    const dbMod = await models.Module.findOne({ id: imp.moduleId }).lean();
+    assert.equal(dbMod.title, 'Clean Water');
+
+    // Start interactive Model 2 session
+    const sessR = await post(tokenA, `/model2/books/${book.id}/chapters/2/start-session`, { language: 'en' });
+    assert.equal(sessR.status, 201);
+    const sess = await sessR.json();
+
+    const nxt = await (await post(tokenA, `/model2/sessions/${sess.sessionId}/next`, {})).json();
+    assert.equal(nxt.type, 'dialogue');
+    const dbt = await (await post(tokenA, `/model2/sessions/${sess.sessionId}/doubt`, { text: 'Why clean water?' })).json();
+    assert.equal(dbt.type, 'doubt_answer');
+    const rec = await (await post(tokenA, `/model2/sessions/${sess.sessionId}/recap`, {})).json();
+    assert.equal(rec.type, 'recap');
+
+    // Other school cannot read the session
+    const foreignSess = await authed(tokenB, `/model2/sessions/${sess.sessionId}`);
+    assert.equal(foreignSess.status, 404);
+
+    await storage.remove(pdfKey);
+  } finally {
+    if (prevUrl === undefined) delete process.env.MODEL2_BASE_URL;
+    else process.env.MODEL2_BASE_URL = prevUrl;
+    await new Promise(r => mockM2.close(r));
+  }
+});

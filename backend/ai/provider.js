@@ -98,7 +98,7 @@ function pcmToWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 1
 }
 
 function parsePcmRate(mimeType) {
-  const m = String(mimeType || '').match(/rate=(d+)/i);
+  const m = String(mimeType || '').match(/rate=(\d+)/i);
   return m ? Number(m[1]) : 24000;
 }
 
@@ -138,7 +138,7 @@ async function geminiTts({ text, language, presenter }) {
   const lang = String(language || 'English').trim();
   if (/santali/i.test(lang)) throw Object.assign(new Error('Santali voice is not available yet.'), { status: 400 });
 
-  const cleanText = String(text || '').replace(/s+/g, ' ').trim();
+  const cleanText = String(text || '').replace(/\s+/g, ' ').trim();
   if (!cleanText) throw Object.assign(new Error('Text is required.'), { status: 400 });
   if (cleanText.length > 4000) throw Object.assign(new Error('Text is too long for speech.'), { status: 400 });
 
