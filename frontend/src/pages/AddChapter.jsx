@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Shell from '../components/Shell.jsx';
+import BookChaptersModal from '../components/BookChaptersModal.jsx';
 import { ArtLoader, PageHead } from '../art.jsx';
 import { api, getToken } from '../api.js';
 import { useToast } from '../ui.jsx';
 
 export default function AddChapter() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [classId, setClassId] = useState('');
@@ -23,6 +26,9 @@ export default function AddChapter() {
   const [uploadingId, setUploadingId] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [books, setBooks] = useState([]);
+  const [booksLoading, setBooksLoading] = useState(false);
+  const [chaptersBook, setChaptersBook] = useState(null);
 
   useEffect(() => {
     api('/classes')
@@ -55,6 +61,22 @@ export default function AddChapter() {
     }
   };
 
+  const loadBooks = async (cid, csId, subjectList = subjects) => {
+    if (!cid || !csId) { setBooks([]); return; }
+    const picked = (subjectList || []).find(s => String(s.classSubjectId || s.subjectId) === String(csId));
+    const sid = picked?.subjectId;
+    if (!sid) { setBooks([]); return; }
+    setBooksLoading(true);
+    try {
+      const list = await api(`/books?classId=${encodeURIComponent(cid)}&subjectId=${encodeURIComponent(sid)}`);
+      setBooks(Array.isArray(list) ? list : []);
+    } catch {
+      setBooks([]);
+    } finally {
+      setBooksLoading(false);
+    }
+  };
+
   useEffect(() => {
     const t = setTimeout(() => { loadTopics(classSubjectId, chapterNo, { prefillChapter: true }); }, 250);
     return () => clearTimeout(t);
@@ -65,6 +87,7 @@ export default function AddChapter() {
     setClassSubjectId('');
     setSubjects([]);
     setTopics([]);
+    setBooks([]);
     setChapterName('');
     setTopicName('');
     setTopicText('');
@@ -84,6 +107,7 @@ export default function AddChapter() {
     setTopicText('');
     setTopics([]);
     setError('');
+    loadBooks(classId, v, subjects);
   };
 
   const save = async () => {
@@ -194,7 +218,7 @@ export default function AddChapter() {
   return (
     <Shell active="master">
       <div className="mm-wrap">
-        <PageHead title="Add chapter text" sub="Create chapters and topics, then upload approved Santali audio for each topic." />
+        <PageHead title="Add chapter text" sub="Extract chapters automatically from an uploaded textbook PDF, or add/edit topics manually." />
         {loading ? <ArtLoader text="Loading..." /> : (
           <div className="card" style={{ maxWidth: 980, margin: '0 auto' }}>
             <div className="mm-form-grid">
@@ -212,6 +236,52 @@ export default function AddChapter() {
                   {subjects.map(s => <option key={s.classSubjectId || s.subjectId} value={s.classSubjectId || s.subjectId}>{s.name}</option>)}
                 </select>
               </div>
+            </div>
+
+            <div className="m2-ac-box" style={{ marginTop: 14, padding: 14, borderRadius: 12, border: '1px solid #e2cdb5', background: '#fff8ee' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div>
+                  <b style={{ color: 'var(--bark)' }}>Extract chapters from textbook PDF (AI / Model 2)</b>
+                  <p className="sub" style={{ margin: '2px 0 0' }}>
+                    {!classSubjectId
+                      ? 'Choose a class and subject above to pick an uploaded textbook PDF and extract its chapters automatically.'
+                      : booksLoading
+                        ? 'Checking uploaded books for this class and subject…'
+                        : books.length
+                          ? 'Select a textbook below to extract its chapters, review sections, save topics here, or start an AI lesson.'
+                          : 'No textbook PDF uploaded for this class and subject yet.'}
+                  </p>
+                </div>
+                {classSubjectId && !booksLoading && !books.length ? (
+                  <button type="button" className="btn ghost" onClick={() => navigate('/books')}>Upload PDF in Books</button>
+                ) : null}
+              </div>
+              {classSubjectId && !booksLoading && books.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                  {books.map(b => (
+                    <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '9px 12px', borderRadius: 10, background: '#fffdf9', border: '1px solid #eadcc9' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <b>{b.title}</b>
+                        <div className="sub" style={{ fontSize: 12 }}>
+                          {b.file_name || 'PDF'}
+                          {b.model2_outline_count > 0 ? ` · ${b.model2_outline_count} chapters found (${b.model2_prepared_count || 0} extracted)` : ''}
+                        </div>
+                      </div>
+                      <button type="button" className="btn" onClick={() => setChaptersBook(b)}>
+                        {b.model2_outline_count > 0 ? 'Choose & Import Chapter' : 'Extract Chapters'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid #ecdccc' }}>
+              <h3 style={{ margin: '0 0 4px' }}>Manual topic entry (optional)</h3>
+              <p className="sub" style={{ marginTop: 0 }}>Use this if you want to type or paste a single topic manually instead of extracting from a PDF.</p>
+            </div>
+
+            <div className="mm-form-grid">
               <div>
                 <label htmlFor="ac-chapter-no">Chapter number</label>
                 <input id="ac-chapter-no" type="number" min="1" max="500" value={chapterNo} onChange={e => setChapterNo(e.target.value)} placeholder="e.g. 1" />
@@ -299,6 +369,19 @@ export default function AddChapter() {
           </div>
         )}
       </div>
+
+      {chaptersBook && (
+        <BookChaptersModal
+          book={chaptersBook}
+          onClose={() => setChaptersBook(null)}
+          onBookUpdated={() => loadBooks(classId, classSubjectId, subjects)}
+          onImported={async (res) => {
+            setChapterNo(String(res.chapterNo));
+            setChapterName(res.title || '');
+            await loadTopics(classSubjectId, res.chapterNo, { prefillChapter: false });
+          }}
+        />
+      )}
     </Shell>
   );
 }

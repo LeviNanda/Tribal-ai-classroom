@@ -22,7 +22,7 @@ const LANG_OPTIONS = [
 
 const ocrToTeachLang = (ocr) => ({ ori: 'or', eng: 'en', hin: 'hi' }[ocr] || 'en');
 
-export default function BookChaptersModal({ book, onClose, onBookUpdated }) {
+export default function BookChaptersModal({ book, onClose, onBookUpdated, onImported }) {
   const toast = useToast();
   const navigate = useNavigate();
   const pollRef = useRef(null);
@@ -261,6 +261,7 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated }) {
       });
       setImportResult(res);
       toast(`Saved "${res.title}" (${res.lessonsCount} topics) to Lessons.`);
+      if (typeof onImported === 'function') onImported(res);
       await fetchOutline({ silent: true });
     } catch (e) {
       setError(e.message || 'Could not save chapter to Lessons.');
