@@ -98,8 +98,10 @@ def create_app(engine=None):
             eng.process(book_id, lang)
 
     def read_outline(book_id, lang):
+        print(f"[model2] starting outline book={book_id} lang={lang}", flush=True)
         with ocr_lock:
-            eng.outline(book_id, lang)
+            out = eng.outline(book_id, lang)
+        print(f"[model2] finished outline book={book_id} status={out.get('status')} error={out.get('error')}", flush=True)
 
     @app.post("/books/{book_id}/chapters/{number}/prepare", dependencies=[Depends(auth)])
     def prepare(book_id: str, number: int, first_page: Optional[int] = None, last_page: Optional[int] = None):

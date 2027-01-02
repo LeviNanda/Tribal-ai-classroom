@@ -25,7 +25,7 @@ def numbered_contents(pdf, pages, lang):
         return [], 0
     doc, found, last = pdfium.PdfDocument(str(pdf)), [], 0
     for n in range(first, min(first + 6, len(doc) + 1)):
-        img = doc[n - 1].render(scale=250 / 72).to_pil().convert("L")
+        img = doc[n - 1].render(scale=180 / 72).to_pil().convert("L")
         text = pytesseract.image_to_string(img, lang=lang, config=ingest._cfg(6))
         added = 0
         for line in text.splitlines():
@@ -49,14 +49,30 @@ def numbered_contents(pdf, pages, lang):
     return found, last
 
 def outline(pdf, work, lang="auto"):
+    """Progressively scan front pages (stops as soon as a complete contents page is found)."""
     total = page_count(pdf)
-    r = ingest.ingest(pdf, work, lang, page_range=(1, min(FRONT, total)))
-    parsed, toc_end = structure.parse_toc(r["pages"], r["lang"])
-    units, chapters = parsed if parsed else ([], [])
-    if not chapters:
-        units = []
-        chapters, toc_end = numbered_contents(pdf, r["pages"], r["lang"])
-    return {**structure.detect_meta(r["pages"]), "language": r["lang"], "pages": total, "units": units, "low_text_pages": [], "unlocated_chapters": [], "method": "chapter-at-a-time",
+    limit = min(FRONT, total)
+    all_pages, resolved_lang = [], lang
+    units, chapters, toc_end = [], [], 0
+    for end in (min(6, limit), min(10, limit), limit):
+        start = len(all_pages) + 1
+        if start > end:
+            continue
+        r = ingest.ingest(pdf, work, resolved_lang, page_range=(start, end), retry_low_text=False)
+        resolved_lang = r["lang"]
+        all_pages.extend(r["pages"])
+        parsed, toc_end = structure.parse_toc(all_pages, resolved_lang)
+        units, chapters = parsed if parsed else ([], [])
+        if not chapters:
+            units = []
+            chapters, toc_end = numbered_contents(pdf, all_pages, resolved_lang)
+        # Stop early once a real contents list is found and we read 1 page past it
+        if chapters and toc_end and toc_end < len(all_pages):
+            break
+        if end == limit:
+            break
+    print(f"[model2] outline done: lang={resolved_lang}, scanned={len(all_pages)}/{total}, chapters={len(chapters)}", flush=True)
+    return {**structure.detect_meta(all_pages), "language": resolved_lang, "pages": total, "units": units, "low_text_pages": [], "unlocated_chapters": [], "method": "chapter-at-a-time",
             "toc_end": toc_end, "outline": chapters}
 
 def _read(pdf, work, lang, n):

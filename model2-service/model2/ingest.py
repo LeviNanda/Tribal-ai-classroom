@@ -5,6 +5,7 @@ import numpy as np
 import pypdfium2 as pdfium
 import pytesseract
 
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 _cmd = os.getenv("TESSERACT_CMD") or r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 if os.path.exists(_cmd):
     pytesseract.pytesseract.tesseract_cmd = _cmd
@@ -25,15 +26,26 @@ def dominant_lang(text):
     return max(n, key=n.get)
 
 def detect_ocr_lang(doc, sample=None):
-    """OCR three sample pages with every installed language, keep the dominant script."""
+    """OCR sample page(s) to detect script without loading too many LSTM models at once."""
     langs = installed_langs()
     if not langs:
         raise RuntimeError("No supported Tesseract language data is installed")
+    # Check ori+eng first if installed to stay fast and safe on low-RAM hosts (e.g. 512 MB).
+    fast = [l for l in ("ori", "eng") if l in langs]
+    use_langs = fast if (sample is not None and len(fast) == 2) or len(langs) <= 2 else (fast or langs)
+    pages = sample or [len(doc) // 2]
     text = ""
-    for i in sample or sorted({len(doc) // 4, len(doc) // 2, 3 * len(doc) // 4}):
+    for i in pages:
         img = doc[i].render(scale=DPI / 72).to_pil().convert("L")
-        text += pytesseract.image_to_string(img, lang="+".join(langs), config=_cfg())
-    return dominant_lang(text)
+        text += pytesseract.image_to_string(img, lang="+".join(use_langs), config=_cfg())
+    lang = dominant_lang(text)
+    if lang == "eng" and len(text.strip()) < 40 and len(langs) > len(use_langs):
+        # Fallback if the sample page wasn't Odia or English
+        for i in pages[:1]:
+            img = doc[i].render(scale=DPI / 72).to_pil().convert("L")
+            text += pytesseract.image_to_string(img, lang="+".join(langs), config=_cfg())
+        lang = dominant_lang(text)
+    return lang
 
 def _colour_fraction(rgb, x, y, w, h):
     """Share of 'ink' pixels in a line box that are strongly coloured (used to spot headings)."""
@@ -83,7 +95,7 @@ def _write(path, obj):
     tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
-def ingest(pdf_path, work_dir, lang="auto", progress=None, max_seconds=None, page_range=None):
+def ingest(pdf_path, work_dir, lang="auto", progress=None, max_seconds=None, page_range=None, retry_low_text=True):
     """page_range=(first, last), 1-based PDF pages: only those are read. Resumable. Returns {lang, pages:[...], complete: bool}."""
     import time
     start, work = time.time(), Path(work_dir) / "pages"
@@ -109,11 +121,12 @@ def ingest(pdf_path, work_dir, lang="auto", progress=None, max_seconds=None, pag
         if not f.exists():
             if max_seconds and time.time() - start > max_seconds:
                 return {"lang": lang, "pages": pages, "complete": False}
+            t0 = time.time()
             lines, method = _text_layer_lines(doc[i]), "text"
             if lines is None:
                 img = doc[i].render(scale=DPI / 72).to_pil()
                 lines, method = _ocr_lines(img, lang), "ocr"
-                if sum(len(x["text"]) for x in lines) < LOW_TEXT:
+                if retry_low_text and sum(len(x["text"]) for x in lines) < LOW_TEXT:
                     # picture pages can defeat automatic segmentation: retry as one block
                     retry = _ocr_lines(img, lang, psm=6)
                     good = [x for x in retry if x["conf"] > 55 and len(x["text"]) > 5]
@@ -123,6 +136,7 @@ def ingest(pdf_path, work_dir, lang="auto", progress=None, max_seconds=None, pag
                         lines, method = lines + add, "ocr+retry"
             _write(f, {"page": i + 1, "method": method, "lines": lines,
                        "low_text": sum(len(x["text"]) for x in lines) < LOW_TEXT})
+            print(f"[model2] page {i + 1}/{len(doc)} ({method}, lang={lang}, {time.time() - t0:.1f}s, {len(lines)} lines)", flush=True)
         pages.append(json.loads(f.read_text(encoding="utf-8")))
         if progress:
             progress(len(pages), len(wanted))
