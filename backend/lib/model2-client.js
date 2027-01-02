@@ -75,7 +75,7 @@ async function health() {
   const cfg = getConfig();
   if (!cfg.configured) return { configured: false, reachable: false, llm: null, translator: null, h5: null };
   try {
-    const data = await request('GET', '/health', { timeoutMs: 4000 });
+    const data = await request('GET', '/health', { timeoutMs: 15000 });
     return { configured: true, reachable: !!data?.ok, llm: data?.llm || null, translator: data?.translator || null, h5: data?.h5 || null };
   } catch (e) {
     return { configured: true, reachable: false, llm: null, translator: null, h5: null, error: e.message };

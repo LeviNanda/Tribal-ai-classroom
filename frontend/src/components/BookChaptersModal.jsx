@@ -353,9 +353,11 @@ export default function BookChaptersModal({ book, onClose, onBookUpdated, onImpo
             <div className="m2-banner warn" role="alert">
               <b>Model 2 service is not reachable.</b>
               <span>
-                {service?.configured
-                  ? 'Make sure the Python Model 2 service is running at MODEL2_BASE_URL.'
-                  : 'Set MODEL2_BASE_URL on the backend to connect the Python Model 2 engine.'}
+                {service?.error
+                  ? service.error
+                  : service?.configured
+                    ? 'Make sure the Python Model 2 service is running at MODEL2_BASE_URL.'
+                    : 'Set MODEL2_BASE_URL on the backend to connect the Python Model 2 engine.'}
               </span>
             </div>
           ) : llm ? (
