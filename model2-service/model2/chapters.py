@@ -48,8 +48,23 @@ def numbered_contents(pdf, pages, lang):
         previous = c["printed"]
     return found, last
 
+def _rescan_toc_pages(pdf, pages, lang, upto):
+    """If chapter 1 is missing, retry earlier pages at 200 DPI psm=6 to catch boxed/table TOC layouts."""
+    doc = pdfium.PdfDocument(str(pdf))
+    rescanned = []
+    for p in pages[:upto]:
+        img = doc[p["page"] - 1].render(scale=200 / 72).to_pil().convert("L")
+        text = pytesseract.image_to_string(img, lang=lang, config=ingest._cfg(6))
+        lines = [{"text": ln.strip(), "top": idx / max(1, len(text.splitlines())), "h": 0.02, "conf": 80.0, "colour": 0.0}
+                 for idx, ln in enumerate(text.splitlines()) if ln.strip()]
+        # Merge new lines onto existing page without discarding already-read ones
+        known = {l["text"] for l in p["lines"]}
+        merged = list(p["lines"]) + [l for l in lines if l["text"] not in known]
+        rescanned.append({**p, "lines": merged})
+    return rescanned + pages[upto:]
+
 def outline(pdf, work, lang="auto"):
-    """Progressively scan front pages (stops as soon as a complete contents page is found)."""
+    """Progressively scan front pages, ensuring earlier units/chapters aren't dropped."""
     total = page_count(pdf)
     limit = min(FRONT, total)
     all_pages, resolved_lang = [], lang
@@ -58,7 +73,7 @@ def outline(pdf, work, lang="auto"):
         start = len(all_pages) + 1
         if start > end:
             continue
-        r = ingest.ingest(pdf, work, resolved_lang, page_range=(start, end), retry_low_text=False)
+        r = ingest.ingest(pdf, work, resolved_lang, page_range=(start, end), retry_low_text=True)
         resolved_lang = r["lang"]
         all_pages.extend(r["pages"])
         parsed, toc_end = structure.parse_toc(all_pages, resolved_lang)
@@ -66,12 +81,21 @@ def outline(pdf, work, lang="auto"):
         if not chapters:
             units = []
             chapters, toc_end = numbered_contents(pdf, all_pages, resolved_lang)
-        # Stop early once a real contents list is found and we read 1 page past it
-        if chapters and toc_end and toc_end < len(all_pages):
+        # If chapters start AFTER chapter 1 (e.g., Unit 3 only), retry the earlier front pages at 200 DPI psm=6
+        if chapters and min(c["number"] for c in chapters) > 1:
+            boosted = _rescan_toc_pages(pdf, all_pages, resolved_lang, min(len(all_pages), max(6, toc_end)))
+            parsed2, toc_end2 = structure.parse_toc(boosted, resolved_lang)
+            if parsed2 and parsed2[1] and len(parsed2[1]) > len(chapters):
+                units, chapters = parsed2
+                toc_end = toc_end2
+                all_pages = boosted
+        # Only stop early when we actually found chapter 1 AND scanned 1 page past the TOC
+        has_ch1 = bool(chapters and min(c["number"] for c in chapters) == 1)
+        if has_ch1 and toc_end and toc_end < len(all_pages):
             break
         if end == limit:
             break
-    print(f"[model2] outline done: lang={resolved_lang}, scanned={len(all_pages)}/{total}, chapters={len(chapters)}", flush=True)
+    print(f"[model2] outline done: lang={resolved_lang}, scanned={len(all_pages)}/{total}, units={len(units)}, chapters={len(chapters)} ({[c['number'] for c in chapters]})", flush=True)
     return {**structure.detect_meta(all_pages), "language": resolved_lang, "pages": total, "units": units, "low_text_pages": [], "unlocated_chapters": [], "method": "chapter-at-a-time",
             "toc_end": toc_end, "outline": chapters}
 

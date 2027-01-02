@@ -50,14 +50,31 @@ def parse_toc(pages, lang):
     def ordinal(tok):
         best = max(range(len(words)), key=lambda i: SequenceMatcher(None, tok.lower(), words[i]).ratio())
         return best + 1 if SequenceMatcher(None, tok.lower(), words[best]).ratio() >= 0.75 else None
-    toc_pages = [p for p in pages[:30] if sum(bool(re.search(rf"{CHAPTER}\s*[\d୦-୯०-९]*\s*[:.\-]", l["text"], re.I))
-                                              for l in p["lines"]) >= 3 and not is_teacher_page(p)]
-    if not toc_pages:
+    ch_line = lambda l: bool(re.search(rf"{CHAPTER}\s*[\d୦-୯०-९]*\s*(?:[:.\-।]|\s)", l["text"], re.I))
+    strong = [p for p in pages[:30] if sum(ch_line(l) for l in p["lines"]) >= 3 and not is_teacher_page(p)]
+    if not strong:
         return [], 0
-    run = [toc_pages[0]]  # only the first contiguous run is the contents section
-    for p in toc_pages[1:]:
+    by_no = {p["page"]: p for p in pages[:30]}
+    run = [strong[0]]  # only the first contiguous run is the contents section
+    for p in strong[1:]:
         if p["page"] == run[-1]["page"] + 1:
             run.append(p)
+        elif p["page"] == run[-1]["page"] + 2 and (mid := by_no.get(run[-1]["page"] + 1)) and not is_teacher_page(mid):
+            # Include a bridge page between two TOC pages (e.g. unit artwork/table page)
+            run.extend([mid, p])
+    # Also expand backwards/forwards to grab adjacent TOC pages with 1-2 chapters (e.g. Unit 1/2 before Unit 3)
+    while (prev_p := by_no.get(run[0]["page"] - 1)) and not is_teacher_page(prev_p):
+        hits = sum(ch_line(l) or bool(re.search(UNIT, l["text"], re.I)) for l in prev_p["lines"])
+        if hits >= 2:
+            run.insert(0, prev_p)
+        else:
+            break
+    while (next_p := by_no.get(run[-1]["page"] + 1)) and not is_teacher_page(next_p):
+        hits = sum(ch_line(l) or bool(re.search(UNIT, l["text"], re.I)) for l in next_p["lines"])
+        if hits >= 2:
+            run.append(next_p)
+        else:
+            break
     toc_pages = run
     units, chapters = [], []
     for p in toc_pages:
@@ -66,7 +83,7 @@ def parse_toc(pages, lang):
             parts = t.split()
             if len(parts) < 2:
                 continue
-            m = re.match(rf"(?:{CHAPTER}|{UNIT})[\s\-]*(\d+)\b", t, re.I)
+            m = re.match(rf"(?:{CHAPTER}|{UNIT})[\s\-:।.]*(\d+)\b", t, re.I)
             n = int(m.group(1)) if m else ordinal(parts[0]) or (ordinal(parts[1]) if re.match(rf"{CHAPTER}|{UNIT}", t, re.I) else None)
             if not n:
                 continue
@@ -75,9 +92,9 @@ def parse_toc(pages, lang):
             if not printed:  # page number in its own column on the same row
                 printed = next((int(x["text"].strip(" .|।")) for x in p["lines"] if abs(x["top"] - l["top"]) < 0.012
                                 and re.fullmatch(r"[\s.|।]*\d{1,3}[\s.|।]*", x["text"])), None)
-            title = t.split(":", 1)[1] if ":" in t else " ".join(parts[2:])
-            title = re.sub(r"(\s[\d୦-୯०-९A-Za-z+=.\-_%~°]{1,4})+$", "", " " + clean(title)).strip(" :")
-            title = re.sub(r"(\s\S)+$", "", title)
+            raw_title = t.split(":", 1)[1] if ":" in t else " ".join(parts[2:])
+            cleaned = re.sub(r"(\s[\d୦-୯०-९A-Za-z+=.\-_%~°]{1,4})+$", "", " " + clean(raw_title)).strip(" :")
+            title = re.sub(r"(\s\S)+$", "", cleaned).strip() or cleaned.strip()
             if re.search(UNIT, t, re.I):
                 kind = "unit"
             elif re.search(CHAPTER, t, re.I):
@@ -85,11 +102,15 @@ def parse_toc(pages, lang):
             else:  # keyword garbled by OCR: decide from the numbering sequence
                 kind = "chapter" if n == len(chapters) + 1 else "unit" if n == len(units) + 1 else None
             if kind == "unit":
-                units.append({"number": n, "title": title, "before_chapter": len(chapters)})
+                if not any(u["number"] == n for u in units):
+                    units.append({"number": n, "title": title, "before_chapter": len(chapters)})
             elif kind == "chapter" and (same := next((c for c in chapters if c["number"] == n), None)):
                 same["printed"] = same["printed"] or printed  # a short page is read twice: merge the two readings
+                if not same["title"] and title:
+                    same["title"] = title
             elif kind == "chapter" and title:
                 chapters.append({"number": n, "title": title, "unit": len(units) or None, "printed": printed})
+    chapters.sort(key=lambda c: c["number"])
     return [units, chapters], toc_pages[-1]["page"]
 
 def locate(chapters, pages, after, banner):
