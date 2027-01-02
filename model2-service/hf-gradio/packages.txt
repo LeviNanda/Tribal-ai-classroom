@@ -1,0 +1,7 @@
+tesseract-ocr
+tesseract-ocr-eng
+tesseract-ocr-ori
+tesseract-ocr-hin
+tesseract-ocr-ben
+tesseract-ocr-tam
+tesseract-ocr-tel
