@@ -60,9 +60,19 @@ async function request(method, path, { body, headers, timeoutMs } = {}) {
   }
 
   if (!res.ok) {
-    const msg = data?.detail || data?.error || `Model 2 error (${res.status}).`;
+    let raw = data?.detail || data?.error || `Model 2 error (${res.status}).`;
+    let msg = typeof raw === 'string' ? raw : 'Model 2 request failed.';
+    if (/^\s*<!doctype|^\s*<html/i.test(msg)) {
+      if (/1033|Cloudflare Tunnel error/i.test(msg)) {
+        msg = 'Model 2 tunnel is offline (Cloudflare 1033). Make sure the Colab cell is running and update MODEL2_BASE_URL on Vercel.';
+      } else {
+        msg = `Model 2 returned an HTTP ${res.status} error page. Check that the service is running.`;
+      }
+    } else if (msg.length > 300) {
+      msg = msg.slice(0, 300) + '…';
+    }
     logger.warn('model2.error', { method, path, status: res.status, ms: Date.now() - started, detail: msg });
-    throw Object.assign(new Error(typeof msg === 'string' ? msg : 'Model 2 request failed.'), {
+    throw Object.assign(new Error(msg), {
       status: res.status === 401 ? 502 : res.status,
       code: 'MODEL2_ERROR',
       detail: data
