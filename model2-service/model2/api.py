@@ -8,6 +8,7 @@ from .teach import Classroom, select_sections, plan_lesson
 from .stt import transcribe, STTError
 from . import translate as translator
 from . import h5_store
+from . import section_classifier
 
 class LessonRequest(BaseModel):
     book_id: str
@@ -55,6 +56,7 @@ def create_app(engine=None):
             "llm": eng.llm.status(),
             "translator": translator.status(eng.llm),
             "h5": h5_store.status(),
+            "section_classifier": section_classifier.status(),
         }
 
     @app.post("/translate", dependencies=[Depends(auth)])
@@ -107,6 +109,15 @@ def create_app(engine=None):
         try:
             with ocr_lock, lock:
                 b = eng.prepare_chapter(book_id, number, (first_page, last_page) if first_page else None)
+                if section_classifier.is_enabled():
+                    for ch in b.get("chapters", []):
+                        if int(ch.get("number") or 0) == number:
+                            for s in ch.get("sections", []):
+                                pred, conf = section_classifier.predict_kind(s.get("title"), s.get("text"))
+                                if pred:
+                                    s["kind"] = pred
+                                    s["kind_source"] = f"classifier:{conf:.2f}"
+                    eng.store.save_book(book_id, b)
                 try:
                     h5_store.save_book_h5(eng.store.book_dir(book_id), b, embedder=eng.index.embedder)
                 except Exception:

@@ -1,0 +1,25 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /usr/bin/python3
+rootdir: /home/claude/model2
+plugins: platformdirs-4.13.0, anyio-4.16.0
+collecting ... collected 11 items
+
+tests/test_engine.py::test_structure PASSED                              [  9%]
+tests/test_engine.py::test_books_never_mix PASSED                        [ 18%]
+tests/test_engine.py::test_interrupt_resumes_exact_position PASSED       [ 27%]
+tests/test_engine.py::test_off_book_doubt_is_refused PASSED              [ 36%]
+tests/test_engine.py::test_answers_voice_recap_and_persistence PASSED    [ 45%]
+tests/test_engine.py::test_wrong_answer_explained PASSED                 [ 54%]
+tests/test_engine.py::test_errors PASSED                                 [ 63%]
+tests/test_engine.py::test_teacher_text_correction_reindexes PASSED      [ 72%]
+tests/test_engine.py::test_llm_adapter_with_fake_server PASSED           [ 81%]
+tests/test_odia_book.py::test_metadata_and_structure PASSED              [ 90%]
+tests/test_odia_book.py::test_retrieval_and_lesson PASSED                [100%]
+
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.12/dist-packages/fastapi/testclient.py:1
+  /usr/local/lib/python3.12/dist-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 11 passed, 1 warning in 10.58s ========================
