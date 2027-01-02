@@ -55,10 +55,17 @@ def _load_indictrans2():
 
             model_name = os.getenv("INDICTRANS2_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
             pth_path = os.getenv("INDICTRANS2_PTH_PATH", "").strip()
+            hf_token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip() or None
             device = "cuda" if torch.cuda.is_available() else "cpu"
 
-            tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
-            model = AutoModelForSeq2SeqLM.from_pretrained(model_name, trust_remote_code=True)
+            tok_kwargs = {"trust_remote_code": True}
+            mdl_kwargs = {"trust_remote_code": True}
+            if hf_token:
+                tok_kwargs["token"] = hf_token
+                mdl_kwargs["token"] = hf_token
+
+            tokenizer = AutoTokenizer.from_pretrained(model_name, **tok_kwargs)
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_name, **mdl_kwargs)
 
             if pth_path and os.path.exists(pth_path):
                 state = torch.load(pth_path, map_location=device)
